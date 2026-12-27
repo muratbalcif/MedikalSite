@@ -228,7 +228,7 @@ async function seedCatalog(): Promise<void> {
         ['Tansiyon Aletleri', 'tansiyon-aletleri'],
         ['Şeker Ölçüm Cihazları', 'seker-olcum-cihazlari'],
         ['Ateş Ölçerler', 'ates-olcerler'],
-        ['Nebülizatörler', ' nebulizatorler'],
+        ['Nebülizatörler', 'nebulizatorler'],
         ['Oksijen Cihazları', 'oksijen-cihazlari'],
       ] as const,
     },
