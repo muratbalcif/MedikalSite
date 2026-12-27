@@ -20,6 +20,7 @@ import { AdminCustomersModule } from './modules/customers/admin-customers.module
 import { CustomersModule } from './modules/customers/customers.module';
 import { FavoritesModule } from './modules/favorites/favorites.module';
 import { HealthModule } from './modules/health/health.module';
+import { HomepageModule } from './modules/homepage/homepage.module';
 import { ImportsModule } from './modules/imports/imports.module';
 import { InventoryModule } from './modules/inventory/inventory.module';
 import { InvoicesModule } from './modules/invoices/invoices.module';
@@ -100,6 +101,7 @@ import { EnvironmentVariables } from './config/env.validation';
     InvoicesModule,
     PaymentsModule,
     BannersModule,
+    HomepageModule,
     NotificationsModule,
     SiteModule,
     HealthModule,

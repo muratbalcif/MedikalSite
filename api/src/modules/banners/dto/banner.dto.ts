@@ -15,6 +15,24 @@ import {
 } from 'class-validator';
 
 export class CreateBannerDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  name?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  imageAlt?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  buttonText?: string;
+
   @ApiProperty()
   @IsString()
   @MinLength(1)
@@ -71,6 +89,24 @@ export class CreateBannerDto {
 }
 
 export class UpdateBannerDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  name?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  imageAlt?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  buttonText?: string | null;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
@@ -132,8 +168,17 @@ export class BannerResponseDto {
   @ApiProperty()
   id!: string;
 
+  @ApiPropertyOptional({ nullable: true })
+  name!: string | null;
+
   @ApiProperty()
   title!: string;
+
+  @ApiPropertyOptional({ nullable: true })
+  imageAlt!: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  buttonText!: string | null;
 
   @ApiPropertyOptional({ nullable: true })
   subtitle!: string | null;

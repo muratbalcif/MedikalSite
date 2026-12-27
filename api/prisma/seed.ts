@@ -762,7 +762,7 @@ async function seedMedicalProducts(): Promise<void> {
   for (const product of products) {
     await seedProduct(product);
   }
-  console.log(\`Medical demo products ensured: \${products.length}\`);
+  console.log(`Medical demo products ensured: ${products.length}`);
 }
 
 async function seedBankAccounts(): Promise<void> {

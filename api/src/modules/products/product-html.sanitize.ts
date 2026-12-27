@@ -33,6 +33,7 @@ const ATTR_ALLOWED: Record<string, Set<string>> = {
 function isSafeHref(href: string): boolean {
   const lower = href.trim().toLowerCase();
   return (
+    /^\/(?![/\\])/.test(lower) ||
     lower.startsWith('http://') ||
     lower.startsWith('https://') ||
     lower.startsWith('mailto:')
@@ -41,7 +42,7 @@ function isSafeHref(href: string): boolean {
 
 function escapeAttr(value: string): string {
   return value
-    .replace(/&/g, '&amp;')
+    .replace(/&(?!(?:amp|quot|lt|gt|#39);)/g, '&amp;')
     .replace(/"/g, '&quot;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');

@@ -28,6 +28,7 @@ export class CategoriesService {
       name: category.name,
       slug: category.slug,
       image: category.image,
+      icon: category.icon,
       sortOrder: category.sortOrder,
       active: category.active,
     };
@@ -85,6 +86,7 @@ export class CategoriesService {
         slug: dto.slug,
         parentId: dto.parentId,
         image: dto.image,
+        icon: dto.icon,
         sortOrder: dto.sortOrder ?? 0,
         active: dto.active ?? true,
       },
@@ -123,6 +125,7 @@ export class CategoriesService {
         slug: dto.slug,
         parentId: dto.parentId,
         image: dto.image,
+        icon: dto.icon,
         sortOrder: dto.sortOrder,
         active: dto.active,
       },
@@ -201,6 +204,7 @@ export class CategoriesService {
         name: category.name,
         slug: category.slug,
         image: category.image,
+        icon: category.icon,
         sortOrder: category.sortOrder,
         children: [],
       });

@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import { CampaignType } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
@@ -14,6 +14,10 @@ import {
   MinLength,
   ValidateIf,
 } from 'class-validator';
+import {
+  SAFE_IMAGE_PATTERN,
+  SAFE_LINK_PATTERN,
+} from '../../../common/utils/safe-link.util';
 
 export class CreateCampaignDto {
   @ApiProperty()
@@ -33,6 +37,26 @@ export class CreateCampaignDto {
   @IsString()
   @MaxLength(2000)
   description?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  title?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Matches(SAFE_IMAGE_PATTERN, { message: 'imageUrl geçerli bir adres değil' })
+  @MaxLength(1000)
+  imageUrl?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Matches(SAFE_LINK_PATTERN, {
+    message: 'linkUrl / ile başlayan bir yol veya https adresi olmalı',
+  })
+  @MaxLength(1000)
+  linkUrl?: string;
 
   @ApiProperty({ enum: CampaignType })
   @IsEnum(CampaignType)
@@ -78,6 +102,26 @@ export class UpdateCampaignDto {
   @IsString()
   @MaxLength(2000)
   description?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  title?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Matches(SAFE_IMAGE_PATTERN, { message: 'imageUrl geçerli bir adres değil' })
+  @MaxLength(1000)
+  imageUrl?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Matches(SAFE_LINK_PATTERN, {
+    message: 'linkUrl / ile başlayan bir yol veya https adresi olmalı',
+  })
+  @MaxLength(1000)
+  linkUrl?: string | null;
 
   @ApiPropertyOptional({ enum: CampaignType })
   @IsOptional()
@@ -150,6 +194,14 @@ export class UpdateCampaignProductDto {
   specialPrice?: string | null;
 }
 
+export class AddCampaignCategoryDto extends OmitType(AddCampaignProductDto, [
+  'productId',
+] as const) {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  categoryId!: string;
+}
+
 export class CampaignResponseDto {
   @ApiProperty()
   id!: string;
@@ -161,7 +213,16 @@ export class CampaignResponseDto {
   slug!: string;
 
   @ApiPropertyOptional({ nullable: true })
+  title!: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
   description!: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  imageUrl!: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  linkUrl!: string | null;
 
   @ApiProperty({ enum: CampaignType })
   type!: CampaignType;

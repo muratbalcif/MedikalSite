@@ -1,5 +1,10 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { BannerLinkType, Prisma } from '@prisma/client';
+import { isSafeLink } from '../../common/utils/safe-link.util';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   BannerResponseDto,
@@ -42,8 +47,12 @@ export class BannersService {
   }
 
   async create(dto: CreateBannerDto): Promise<BannerResponseDto> {
+    this.assertValid(dto);
     const banner = await this.prisma.banner.create({
       data: {
+        name: dto.name,
+        imageAlt: dto.imageAlt,
+        buttonText: dto.buttonText,
         title: dto.title,
         subtitle: dto.subtitle,
         imageUrl: dto.imageUrl,
@@ -60,8 +69,12 @@ export class BannersService {
   }
 
   async update(id: string, dto: UpdateBannerDto): Promise<BannerResponseDto> {
-    await this.getAdminById(id);
+    const existing = await this.getAdminById(id);
+    this.assertValid({ ...existing, ...dto });
     const data: Prisma.BannerUpdateInput = {
+      name: dto.name,
+      imageAlt: dto.imageAlt,
+      buttonText: dto.buttonText,
       title: dto.title,
       imageUrl: dto.imageUrl,
       linkType: dto.linkType,
@@ -92,8 +105,36 @@ export class BannersService {
     return { success: true };
   }
 
+  private assertValid(banner: {
+    linkType?: BannerLinkType;
+    linkValue?: string | null;
+    startsAt?: string | Date | null;
+    endsAt?: string | Date | null;
+  }): void {
+    if (
+      banner.linkType === BannerLinkType.URL &&
+      !isSafeLink(banner.linkValue ?? '')
+    ) {
+      throw new BadRequestException(
+        'Bağlantı / ile başlayan bir yol veya https adresi olmalı',
+      );
+    }
+    if (
+      banner.startsAt &&
+      banner.endsAt &&
+      new Date(banner.endsAt) <= new Date(banner.startsAt)
+    ) {
+      throw new BadRequestException(
+        'Bitiş tarihi başlangıç tarihinden sonra olmalı',
+      );
+    }
+  }
+
   private toResponse(banner: {
     id: string;
+    name: string | null;
+    imageAlt: string | null;
+    buttonText: string | null;
     title: string;
     subtitle: string | null;
     imageUrl: string;

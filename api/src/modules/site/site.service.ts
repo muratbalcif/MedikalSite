@@ -2,7 +2,13 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
 
-export const LEGAL_SLUGS = ['kvkk', 'privacy', 'terms'] as const;
+export const LEGAL_SLUGS = [
+  'kvkk',
+  'privacy',
+  'terms',
+  'distance-sales',
+  'returns',
+] as const;
 export type LegalSlug = (typeof LEGAL_SLUGS)[number];
 
 export type LegalPageDto = {
@@ -13,7 +19,16 @@ export type LegalPageDto = {
   updatedAt: string;
 };
 
+/** Contract texts must come from the business; the footer links them only once edited. */
+const PENDING_LEGAL_BODY =
+  'Bu metin henüz yayınlanmadı. Bilgi almak için bizimle iletişime geçebilirsiniz.';
+
 const DEFAULT_PAGES: Record<LegalSlug, { title: string; body: string }> = {
+  'distance-sales': {
+    title: 'Mesafeli Satış Sözleşmesi',
+    body: PENDING_LEGAL_BODY,
+  },
+  returns: { title: 'İade ve Değişim', body: PENDING_LEGAL_BODY },
   kvkk: {
     title: 'KVKK Aydınlatma Metni',
     body: `Veri sorumlusu: ANAMUR ACİL MEDİKAL & ANAMUR İŞİTME MERKEZİ
