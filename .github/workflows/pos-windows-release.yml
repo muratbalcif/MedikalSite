@@ -5,6 +5,11 @@ name: POS Windows Release
 
 on:
   push:
+    branches:
+      - main
+    paths:
+      - 'pos/**'
+      - '.github/workflows/pos-windows-release.yml'
     tags:
       - 'pos-v*'
   workflow_dispatch:
