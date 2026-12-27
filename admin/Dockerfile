@@ -2,6 +2,7 @@
 # Build from repository root:
 #   docker build -f admin/Dockerfile \
 #     --build-arg NEXT_PUBLIC_API_BASE_URL=https://api.example.com/api/v1 \
+#     --build-arg NEXT_PUBLIC_SITE_URL=https://example.com \
 #     -t anamurmedikal-admin .
 #
 # NEXT_PUBLIC_* are baked in at build time — never pass secrets as build args.
@@ -25,9 +26,12 @@ COPY pos ./pos
 COPY admin ./admin
 
 ARG NEXT_PUBLIC_API_BASE_URL
-ENV NEXT_PUBLIC_API_BASE_URL=$NEXT_PUBLIC_API_BASE_URL
+ARG NEXT_PUBLIC_SITE_URL
+ENV NEXT_PUBLIC_API_BASE_URL=$NEXT_PUBLIC_API_BASE_URL \
+    NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL
 
 RUN test -n "$NEXT_PUBLIC_API_BASE_URL" || (echo "NEXT_PUBLIC_API_BASE_URL is required" && exit 1)
+RUN test -n "$NEXT_PUBLIC_SITE_URL" || (echo "NEXT_PUBLIC_SITE_URL is required" && exit 1)
 RUN npm run build -w anamurmedikal-admin
 # Fail if a localhost API URL leaked into the production admin bundle.
 RUN ! grep -R "localhost:3000" admin/.next/static admin/.next/server \

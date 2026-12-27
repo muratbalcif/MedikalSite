@@ -6,10 +6,19 @@ import { bannerLinkTypeLabel } from "@/lib/enum-labels";
 import { ModulePage } from "@/components/auth/module-page";
 import { usePermissions } from "@/hooks/use-permissions";
 import { bannersService } from "@/services/admin-api.service";
-import { uploadResizedImage } from "@/lib/r2-image-upload";
+import { ImageField } from "@/components/storefront/image-field";
+import {
+  SelectField,
+  TextField,
+  Toggle,
+} from "@/components/storefront/section-fields";
+import { toLocalInput } from "@/lib/local-datetime";
 
 type BannerRow = {
   id: string;
+  name?: string | null;
+  imageAlt?: string | null;
+  buttonText?: string | null;
   title: string;
   subtitle: string | null;
   imageUrl: string;
@@ -23,6 +32,9 @@ type BannerRow = {
 };
 
 const EMPTY_FORM = {
+  name: "",
+  imageAlt: "",
+  buttonText: "",
   title: "",
   subtitle: "",
   imageUrl: "",
@@ -35,19 +47,6 @@ const EMPTY_FORM = {
   endsAt: "",
 };
 
-async function uploadBannerImage(file: File, folder: string): Promise<string> {
-  const uploaded = await uploadResizedImage({ file, folder });
-  return uploaded.publicUrl;
-}
-
-function toLocalInput(value: string | null | undefined): string {
-  if (!value) return "";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
 export default function BannersPage() {
   const { can } = usePermissions();
   const queryClient = useQueryClient();
@@ -55,7 +54,6 @@ export default function BannersPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [formError, setFormError] = useState<string | null>(null);
-  const [uploading, setUploading] = useState(false);
 
   const list = useQuery({
     queryKey: ["admin-banners"],
@@ -72,6 +70,9 @@ export default function BannersPage() {
   function openEdit(row: BannerRow) {
     setEditingId(row.id);
     setForm({
+      name: row.name ?? "",
+      imageAlt: row.imageAlt ?? "",
+      buttonText: row.buttonText ?? "",
       title: row.title,
       subtitle: row.subtitle ?? "",
       imageUrl: row.imageUrl,
@@ -93,13 +94,18 @@ export default function BannersPage() {
         throw new Error("Başlık ve görsel zorunlu");
       }
       const body: Record<string, unknown> = {
+        name: form.name.trim() || undefined,
+        imageAlt: form.imageAlt.trim() || undefined,
+        buttonText: form.buttonText.trim() || undefined,
         title: form.title.trim(),
         subtitle: form.subtitle.trim() || undefined,
         imageUrl: form.imageUrl.trim(),
         mobileImageUrl: form.mobileImageUrl.trim() || undefined,
         linkType: form.linkType,
         linkValue:
-          form.linkType === "NONE" ? undefined : form.linkValue.trim() || undefined,
+          form.linkType === "NONE"
+            ? undefined
+            : form.linkValue.trim() || undefined,
         sortOrder: Number(form.sortOrder) || 0,
         active: form.active,
         startsAt: form.startsAt
@@ -110,11 +116,16 @@ export default function BannersPage() {
       if (editingId) {
         return bannersService.update(editingId, {
           ...body,
+          name: form.name.trim() || null,
+          imageAlt: form.imageAlt.trim() || null,
+          buttonText: form.buttonText.trim() || null,
           subtitle: form.subtitle.trim() || null,
           mobileImageUrl: form.mobileImageUrl.trim() || null,
           linkValue:
             form.linkType === "NONE" ? null : form.linkValue.trim() || null,
-          startsAt: form.startsAt ? new Date(form.startsAt).toISOString() : null,
+          startsAt: form.startsAt
+            ? new Date(form.startsAt).toISOString()
+            : null,
           endsAt: form.endsAt ? new Date(form.endsAt).toISOString() : null,
         });
       }
@@ -136,23 +147,8 @@ export default function BannersPage() {
     },
   });
 
-  async function onPickImage(
-    file: File | null,
-    field: "imageUrl" | "mobileImageUrl",
-  ) {
-    if (!file) return;
-    setUploading(true);
-    setFormError(null);
-    try {
-      const url = await uploadBannerImage(file, "banners");
-      setForm((f) => ({ ...f, [field]: url }));
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : "Yükleme başarısız");
-    } finally {
-      setUploading(false);
-    }
-  }
-
+  const set = (key: keyof typeof EMPTY_FORM) => (value: string) =>
+    setForm((f) => ({ ...f, [key]: value }));
   const rows = (list.data ?? []) as BannerRow[];
 
   return (
@@ -161,17 +157,20 @@ export default function BannersPage() {
         <div className="flex items-center justify-between gap-3">
           <div>
             <h1 className="font-[family-name:var(--font-display)] text-2xl font-semibold">
-              Bannerlar
+              Banner Yönetimi
             </h1>
             <p className="text-sm text-slate-500">
-              Görseller R2 presign ile yüklenir. Silme soft-deactivate yapar.
+              Hero slider’da gösterilen görseller. Buradaki değişiklikler taslak
+              beklemeden mağazaya yansır.
             </p>
           </div>
           {can("banner.create") ? (
             <button
               type="button"
               className="rounded-md bg-[#16324f] px-3 py-2 text-sm text-white"
-              onClick={() => (showForm && !editingId ? setShowForm(false) : openCreate())}
+              onClick={() =>
+                showForm && !editingId ? setShowForm(false) : openCreate()
+              }
             >
               {showForm && !editingId ? "Kapat" : "Yeni banner"}
             </button>
@@ -190,147 +189,106 @@ export default function BannersPage() {
             <p className="sm:col-span-2 text-sm font-medium text-slate-700">
               {editingId ? "Banner düzenle" : "Yeni banner"}
             </p>
-            <input
-              className="rounded border px-3 py-2 text-sm"
-              placeholder="Başlık"
+            <TextField
+              label="Banner adı"
+              help="Yalnız yönetim panelinde görünür."
+              value={form.name}
+              onChange={set("name")}
+            />
+            <TextField
+              label="Başlık"
               required
               value={form.title}
-              onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+              onChange={set("title")}
             />
-            <input
-              className="rounded border px-3 py-2 text-sm"
-              placeholder="Alt başlık"
+            <TextField
+              label="Açıklama"
               value={form.subtitle}
-              onChange={(e) =>
-                setForm((f) => ({ ...f, subtitle: e.target.value }))
-              }
+              onChange={set("subtitle")}
             />
-            <div className="space-y-1 sm:col-span-2">
-              <label className="block text-xs text-slate-500">
-                Masaüstü görsel (JPEG/PNG/WEBP)
-              </label>
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  className="min-w-[240px] flex-1 rounded border px-3 py-2 text-sm"
-                  placeholder="imageUrl"
-                  required
-                  value={form.imageUrl}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, imageUrl: e.target.value }))
-                  }
-                />
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  disabled={uploading}
-                  onChange={(e) =>
-                    void onPickImage(e.target.files?.[0] ?? null, "imageUrl")
-                  }
-                />
-              </div>
-              {form.imageUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={form.imageUrl}
-                  alt=""
-                  className="mt-1 h-16 rounded border object-cover"
-                />
-              ) : null}
-            </div>
-            <div className="space-y-1 sm:col-span-2">
-              <label className="block text-xs text-slate-500">
-                Mobil görsel (opsiyonel)
-              </label>
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  className="min-w-[240px] flex-1 rounded border px-3 py-2 text-sm"
-                  placeholder="mobileImageUrl"
-                  value={form.mobileImageUrl}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, mobileImageUrl: e.target.value }))
-                  }
-                />
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  disabled={uploading}
-                  onChange={(e) =>
-                    void onPickImage(
-                      e.target.files?.[0] ?? null,
-                      "mobileImageUrl",
-                    )
-                  }
-                />
-              </div>
-            </div>
-            <select
-              className="rounded border px-3 py-2 text-sm"
-              value={form.linkType}
-              onChange={(e) =>
-                setForm((f) => ({ ...f, linkType: e.target.value }))
-              }
-            >
-              <option value="NONE">Yok</option>
-              <option value="PRODUCT">Ürün</option>
-              <option value="CATEGORY">Kategori</option>
-              <option value="CAMPAIGN">Kampanya</option>
-              <option value="URL">Bağlantı (URL)</option>
-            </select>
-            <input
-              className="rounded border px-3 py-2 text-sm"
-              placeholder="Hedef (slug / URL)"
-              value={form.linkValue}
-              disabled={form.linkType === "NONE"}
-              onChange={(e) =>
-                setForm((f) => ({ ...f, linkValue: e.target.value }))
-              }
+            <TextField
+              label="Buton yazısı"
+              value={form.buttonText}
+              onChange={set("buttonText")}
             />
-            <input
-              className="rounded border px-3 py-2 text-sm"
-              placeholder="Sıra"
+            <ImageField
+              label="Masaüstü görsel (önerilen 1600×600)"
+              folder="banners"
+              value={form.imageUrl}
+              onChange={set("imageUrl")}
+            />
+            <ImageField
+              label="Mobil görsel (önerilen 800×800, isteğe bağlı)"
+              folder="banners"
+              value={form.mobileImageUrl}
+              onChange={set("mobileImageUrl")}
+            />
+            <TextField
+              label="Görsel açıklaması (alt)"
+              help="Görseli göremeyen ziyaretçiler ve arama motorları için."
+              value={form.imageAlt}
+              onChange={set("imageAlt")}
+            />
+            <TextField
+              label="Sıra"
+              type="number"
+              min={0}
               value={form.sortOrder}
-              onChange={(e) =>
-                setForm((f) => ({ ...f, sortOrder: e.target.value }))
-              }
+              onChange={set("sortOrder")}
             />
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={form.active}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, active: e.target.checked }))
+            <SelectField
+              label="Bağlantı türü"
+              value={form.linkType}
+              options={[
+                ["NONE", "Yok"],
+                ["PRODUCT", "Ürün"],
+                ["CATEGORY", "Kategori"],
+                ["CAMPAIGN", "Kampanya"],
+                ["URL", "Bağlantı (URL)"],
+              ]}
+              onChange={set("linkType")}
+            />
+            {form.linkType !== "NONE" ? (
+              <TextField
+                label={
+                  form.linkType === "URL" ? "Adres" : "Hedefin slug değeri"
                 }
+                required
+                help={
+                  form.linkType === "URL"
+                    ? "/ ile başlayan yol veya https:// adresi"
+                    : "Ör. medikal-cihazlar"
+                }
+                value={form.linkValue}
+                onChange={set("linkValue")}
               />
-              Aktif
-            </label>
-            <input
+            ) : (
+              <span />
+            )}
+            <TextField
+              label="Yayın başlangıcı"
               type="datetime-local"
-              className="rounded border px-3 py-2 text-sm"
               value={form.startsAt}
-              onChange={(e) =>
-                setForm((f) => ({ ...f, startsAt: e.target.value }))
-              }
+              onChange={set("startsAt")}
             />
-            <input
+            <TextField
+              label="Yayın bitişi"
               type="datetime-local"
-              className="rounded border px-3 py-2 text-sm"
               value={form.endsAt}
-              onChange={(e) =>
-                setForm((f) => ({ ...f, endsAt: e.target.value }))
-              }
+              onChange={set("endsAt")}
+            />
+            <Toggle
+              label="Aktif"
+              checked={form.active}
+              onChange={(active) => setForm((f) => ({ ...f, active }))}
             />
             {formError ? (
               <p className="text-sm text-red-600 sm:col-span-2">{formError}</p>
             ) : null}
-            {uploading ? (
-              <p className="text-sm text-slate-500 sm:col-span-2">
-                Görsel yükleniyor…
-              </p>
-            ) : null}
             <div className="flex gap-2 sm:col-span-2">
               <button
                 type="submit"
-                disabled={saveMutation.isPending || uploading}
+                disabled={saveMutation.isPending}
                 className="rounded-md bg-[#16324f] px-3 py-2 text-sm text-white disabled:opacity-50"
               >
                 {saveMutation.isPending ? "Kaydediliyor…" : "Kaydet"}
@@ -347,6 +305,12 @@ export default function BannersPage() {
               </button>
             </div>
           </form>
+        ) : null}
+
+        {removeMutation.error ? (
+          <p role="alert" className="text-sm text-red-600">
+            {removeMutation.error.message}
+          </p>
         ) : null}
 
         {list.isLoading ? (
@@ -378,7 +342,9 @@ export default function BannersPage() {
                           className="h-10 w-16 rounded object-cover"
                         />
                         <div>
-                          <div className="font-medium">{row.title}</div>
+                          <div className="font-medium">
+                            {row.name || row.title}
+                          </div>
                           <div className="text-xs text-slate-500">
                             {bannerLinkTypeLabel(row.linkType)}
                             {row.linkValue ? ` · ${row.linkValue}` : ""}
@@ -387,7 +353,9 @@ export default function BannersPage() {
                       </div>
                     </td>
                     <td className="px-4 py-3">{row.sortOrder}</td>
-                    <td className="px-4 py-3">{row.active ? "Evet" : "Hayır"}</td>
+                    <td className="px-4 py-3">
+                      {row.active ? "Evet" : "Hayır"}
+                    </td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap gap-2">
                         {can("banner.update") ? (
