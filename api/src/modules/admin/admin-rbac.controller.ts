@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   NotFoundException,
+  ConflictException,
   Param,
   ParseUUIDPipe,
   Post,
@@ -18,10 +19,14 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { AdminRoleCode } from '@prisma/client';
+import { randomBytes } from 'crypto';
 import { Transform } from 'class-transformer';
 import { IsEmail, IsOptional, IsString } from 'class-validator';
 import { JwtAccessGuard } from '../auth/guards/jwt-access.guard';
 import { AdminService } from './admin.service';
+import { PasswordService } from '../auth/password/password.service';
+import { TokenService } from '../auth/token/token.service';
+import { CreateAdminUserDto } from './dto/create-admin-user.dto';
 import { Roles } from './decorators/roles.decorator';
 import { RolesGuard } from './guards/roles.guard';
 import { AssignRoleByEmailDto, AssignRoleDto } from './dto/assign-role.dto';
@@ -43,13 +48,53 @@ class LookupQueryDto {
 @Roles(AdminRoleCode.SUPER_ADMIN)
 @Controller('admin/rbac')
 export class AdminRbacController {
-  constructor(private readonly adminService: AdminService) {}
+  constructor(
+    private readonly adminService: AdminService,
+    private readonly passwordService: PasswordService,
+    private readonly tokenService: TokenService,
+  ) {}
 
   @Get('roles')
   @ApiOperation({ summary: 'List admin role codes (SUPER_ADMIN)' })
   @ApiOkResponse({ description: 'Role catalog' })
   listRoles() {
     return this.adminService.listRoles();
+  }
+
+  @Post('users')
+  @ApiOperation({ summary: 'Create an employee account and assign a role' })
+  async createUser(@Body() dto: CreateAdminUserDto) {
+    if (await this.adminService.lookupUserByEmail(dto.email)) {
+      throw new ConflictException(
+        'Bu e-posta adresi zaten kayıtlı.',
+      );
+    }
+
+    const temporaryPassword = randomBytes(18).toString('base64url');
+    const passwordHash = await this.passwordService.hash(temporaryPassword);
+    const user = await this.adminService.createAdminUser({
+      email: dto.email,
+      firstName: dto.firstName,
+      lastName: dto.lastName,
+      passwordHash,
+      roleCode: dto.roleCode,
+    });
+
+    return { user, temporaryPassword };
+  }
+
+  @Post('users/:userId/reset-password')
+  @ApiOperation({ summary: 'Generate a temporary password for an employee' })
+  async resetPassword(@Param('userId', ParseUUIDPipe) userId: string) {
+    const user = await this.adminService.getUserSummary(userId);
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+    const temporaryPassword = randomBytes(18).toString('base64url');
+    const passwordHash = await this.passwordService.hash(temporaryPassword);
+    await this.adminService.updatePasswordHash(userId, passwordHash);
+    await this.tokenService.revokeAllRefreshTokensForUser(userId);
+    return { user, temporaryPassword };
   }
 
   @Get('users')
