@@ -45,7 +45,7 @@ FROM (
     ('medikal-cihazlar', 'Ateş Ölçerler', 'ates-olcerler', 2),
     ('medikal-cihazlar', 'Oksimetreler', 'oksimetreler', 3),
     ('medikal-cihazlar', 'Şeker Ölçüm Cihazları', 'seker-olcum-cihazlari', 4),
-    ('medikal-cihazlar', 'Nebülizatörler', 'nebülizatorler', 5),
+    ('medikal-cihazlar', 'Nebülizatörler', 'nebulizatorler', 5),
     ('medikal-cihazlar', 'Stetoskoplar', 'stetoskoplar', 6),
     ('medikal-cihazlar', 'EKG Cihazları', 'ekg-cihazlari', 7),
     ('medikal-cihazlar', 'Tartı ve Boy Ölçerler', 'tarti-boy-olcerler', 8),
