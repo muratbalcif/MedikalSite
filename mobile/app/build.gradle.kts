@@ -42,7 +42,7 @@ android {
         vectorDrawables.useSupportLibrary = true
 
         // Deep links
-        manifestPlaceholders["deepLinkHost"] = "furkansogutma"
+        manifestPlaceholders["deepLinkHost"] = "anamurmedikal"
     }
 
     buildFeatures {
@@ -69,7 +69,7 @@ android {
                 "String",
                 "API_BASE_URL",
                 // Emulator → host machine. Physical device + prod API: set API_BASE_URL_DEV in api-urls.properties.
-                "\"${apiUrl("API_BASE_URL_DEV", "https://furkansogutma.net/api/v1")}\"",
+                "\"${apiUrl("API_BASE_URL_DEV", "https://api.anamurmedikalisitme.com/api/v1")}\"",
             )
             buildConfigField("String", "ENVIRONMENT", "\"dev\"")
         }
@@ -80,7 +80,7 @@ android {
             buildConfigField(
                 "String",
                 "API_BASE_URL",
-                "\"${apiUrl("API_BASE_URL_STAGING", "https://api.furkansogutma.net/api/v1")}\"",
+                "\"${apiUrl("API_BASE_URL_STAGING", "https://api.anamurmedikalisitme.com/api/v1")}\"",
             )
             buildConfigField("String", "ENVIRONMENT", "\"staging\"")
         }
@@ -89,7 +89,7 @@ android {
             buildConfigField(
                 "String",
                 "API_BASE_URL",
-                "\"${apiUrl("API_BASE_URL_PRODUCTION", "https://api.furkansogutma.net/api/v1")}\"",
+                "\"${apiUrl("API_BASE_URL_PRODUCTION", "https://api.anamurmedikalisitme.com/api/v1")}\"",
             )
             buildConfigField("String", "ENVIRONMENT", "\"production\"")
         }
