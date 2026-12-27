@@ -406,7 +406,7 @@ async function seedBankAccounts(): Promise<void> {
   const accounts = [
     {
       bankName: 'Ziraat Bankası',
-      accountName: 'Furkan Soğutma',
+      accountName: 'ANAMUR ACİL MEDİKAL & ANAMUR İŞİTME MERKEZİ',
       iban: 'TR330006100519786457841326',
       branch: 'Merkez',
       sortOrder: 1,
@@ -414,7 +414,7 @@ async function seedBankAccounts(): Promise<void> {
     },
     {
       bankName: 'İş Bankası',
-      accountName: 'Furkan Soğutma',
+      accountName: 'ANAMUR ACİL MEDİKAL & ANAMUR İŞİTME MERKEZİ',
       iban: 'TR120006400000111111111111',
       branch: 'Merkez',
       sortOrder: 2,
@@ -422,7 +422,7 @@ async function seedBankAccounts(): Promise<void> {
     },
     {
       bankName: 'Garanti BBVA',
-      accountName: 'Furkan Soğutma',
+      accountName: 'ANAMUR ACİL MEDİKAL & ANAMUR İŞİTME MERKEZİ',
       iban: 'TR650006200000222222222222',
       branch: 'Merkez',
       sortOrder: 3,
