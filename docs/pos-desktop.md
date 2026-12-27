@@ -1,9 +1,9 @@
-# FurkanSoğutma POS — Windows Desktop
+# Anamur Medikal POS — Windows Desktop
 
 Tauri 2 + React + TypeScript market satış istemcisi.
 
-**Production web POS (Admin altında):** https://admin.furkansogutma.net/pos  
-**Windows .exe indir:** https://admin.furkansogutma.net/pos/download  
+**Production web POS (Admin altında):** https://admin.anamurmedikalisitme.com/pos  
+**Windows .exe indir:** https://admin.anamurmedikalisitme.com/pos/download  
 Ayrı `pos.*` domain yok. Aynı `pos/` React iş mantığı; Admin JWT ile çalışır.
 
 ## Gereksinimler
@@ -12,7 +12,7 @@ Ayrı `pos.*` domain yok. Aynı `pos/` React iş mantığı; Admin JWT ile çal�
 - Rust (Tauri): https://www.rust-lang.org/tools/install
 - Çalışan API: `VITE_API_BASE_URL`
   - Dev: `http://localhost:3000/api/v1` (`.env.development` / `.env.example`)
-  - Prod installer: `https://api.furkansogutma.net/api/v1` (CI build-time env; **do not commit** `.env.production`)
+  - Prod installer: `https://api.anamurmedikalisitme.com/api/v1` (CI build-time env; **do not commit** `.env.production`)
 - POS yetkisi: `SUPER_ADMIN`, `POS_CASHIER` veya `pos.sell`
 - Aktif kasa: migration ile `KASA1` gelir
 
@@ -29,7 +29,7 @@ Git tags for Windows releases: `pos-v1.0.0` (prefix `pos-v` + semver).
 
 ## Shared UI (Admin + Tauri)
 
-`furkansogutma-pos` workspace paketi Admin tarafından `transpilePackages` ile gömülür.
+`anamurmedikal-pos` workspace paketi Admin tarafından `transpilePackages` ile gömülür.
 
 - HTTP: `configurePosHttp()` — Tauri kendi `apiRequest`, Admin kendi `apiRequest`
 - Auth: Tauri kendi login; Admin mevcut JWT/session (`RequireAuth`)
@@ -62,8 +62,8 @@ Workflow: `.github/workflows/pos-windows-release.yml`
 | Runner | `windows-latest` |
 | Target | `x86_64-pc-windows-msvc` |
 | Installer | **NSIS** (+ MSI) |
-| Artifact | `furkansogutma-pos-windows` |
-| API | `https://api.furkansogutma.net/api/v1` |
+| Artifact | `anamurmedikal-pos-windows` |
+| API | `https://api.anamurmedikalisitme.com/api/v1` |
 | Signing | **Unsigned** — Windows installer currently unsigned |
 | Auto-update | Phase 6’da yok |
 
