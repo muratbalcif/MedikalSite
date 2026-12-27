@@ -1,11 +1,15 @@
 name: POS Windows Release
 
-# Builds unsigned Windows NSIS (+ MSI) installers on windows-latest.
-# Trigger: git tag pos-v1.0.0  OR  Actions → Run workflow
-# Does not touch web/admin/api deploy workflows.
+# Builds the Anamur Medikal Windows POS installer and publishes it to the production VPS.
+# Trigger: git tag pos-v* OR Actions → Run workflow.
 
 on:
   push:
+    branches:
+      - main
+    paths:
+      - 'pos/**'
+      - '.github/workflows/pos-windows-release.yml'
     tags:
       - 'pos-v*'
   workflow_dispatch:
@@ -147,29 +151,41 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Create GitHub Release
-        if: startsWith(github.ref, 'refs/tags/pos-v')
-        uses: softprops/action-gh-release@v2
+      - name: Setup SSH agent
+        uses: webfactory/ssh-agent@v0.9.1
         with:
-          tag_name: ${{ github.ref_name }}
-          name: Anamur Medikal POS ${{ github.ref_name }}
-          draft: false
-          prerelease: false
-          generate_release_notes: true
-          body: |
-            ## Anamur Medikal POS ${{ github.ref_name }}
+          ssh-private-key: ${{ secrets.PRODUCTION_SSH_PRIVATE_KEY }}
 
-            Windows desktop installer (Tauri 2, **unsigned**).
-
-            - **Target:** `x86_64-pc-windows-msvc`
-            - **Installer:** NSIS (`.exe`); MSI included when produced
-            - **API:** `https://api.anamurmedikalisitme.com/api/v1`
-            - **Signing:** none (OV/EV code signing planned later)
-            - **Auto-update:** not enabled in this phase
-
-            Browser POS: https://admin.anamurmedikalisitme.com/pos  
-            Windows indir: https://admin.anamurmedikalisitme.com/pos/download
-          files: |
-            out/windows/*
+      - name: Add VPS to known_hosts
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PRODUCTION_HOST: ${{ secrets.PRODUCTION_HOST }}
+        run: |
+          set -Eeuo pipefail
+          test -n "${PRODUCTION_HOST}"
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          ssh-keyscan -H "$PRODUCTION_HOST" >> ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Upload installer to Anamur Medikal VPS
+        env:
+          PRODUCTION_HOST: ${{ secrets.PRODUCTION_HOST }}
+          PRODUCTION_USER: ${{ secrets.PRODUCTION_USER }}
+        run: |
+          set -Eeuo pipefail
+          test -n "${PRODUCTION_HOST}"
+          test -n "${PRODUCTION_USER}"
+          test -n "${SSH_AUTH_SOCK}"
+          INSTALLER="out/windows/AnamurMedikal-POS-Setup.exe"
+          test -s "$INSTALLER"
+          REMOTE_TMP="/tmp/AnamurMedikal-POS-Setup.exe.${GITHUB_RUN_ID}"
+          scp -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            "$INSTALLER" "${PRODUCTION_USER}@${PRODUCTION_HOST}:${REMOTE_TMP}"
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            "${PRODUCTION_USER}@${PRODUCTION_HOST}" \
+            "set -Eeuo pipefail
+             mkdir -p /opt/anamurmedikal/downloads
+             install -m 0644 '$REMOTE_TMP' /opt/anamurmedikal/downloads/AnamurMedikal-POS-Setup.exe
+             rm -f '$REMOTE_TMP'
+             test -s /opt/anamurmedikal/downloads/AnamurMedikal-POS-Setup.exe
+             ls -lh /opt/anamurmedikal/downloads/AnamurMedikal-POS-Setup.exe"
