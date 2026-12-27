@@ -65,9 +65,9 @@ export class AdminCategoriesController {
 
   @Delete(':id')
   @Permissions('category.delete')
-  @ApiOperation({ summary: 'Deactivate category (soft delete)' })
+  @ApiOperation({ summary: 'Permanently delete an unused category' })
   @ApiOkResponse({ type: CategoryResponseDto })
   remove(@Param('id', ParseUUIDPipe) id: string): Promise<CategoryResponseDto> {
-    return this.categoriesService.softDelete(id);
+    return this.categoriesService.delete(id);
   }
 }
