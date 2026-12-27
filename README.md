@@ -76,7 +76,7 @@ Admin documentation: [admin/README.md](admin/README.md)
 
 ## Production deploy
 
-Pushing to `main` deploys automatically to the VPS (`/opt/furkansogutma`):
+Pushing to `main` deploys automatically to the VPS (`/opt/anamurmedikal`):
 
 ```bash
 git push origin main
