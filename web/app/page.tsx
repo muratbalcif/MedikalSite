@@ -358,10 +358,10 @@ export default async function HomePage() {
             </p>
           </div>
           <Link
-            href="/iletisim"
+            href="/products"
             className="inline-flex min-h-12 items-center justify-center rounded-xl bg-white px-5 py-3 text-sm font-bold text-[#123b59] transition hover:bg-sky-50"
           >
-            Bize Ulaşın <span className="ml-2" aria-hidden="true">→</span>
+            Ürünleri İncele <span className="ml-2" aria-hidden="true">→</span>
           </Link>
         </div>
       </section>
