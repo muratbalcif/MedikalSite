@@ -54,7 +54,7 @@ jobs:
           set -Eeuo pipefail
           PKG="$(node -p "require('./package.json').version")"
           TAURI="$(node -p "require('./src-tauri/tauri.conf.json').version")"
-          CARGO="$(sed -n 's/^version = \"\\(.*\\)\"/\\1/p' src-tauri/Cargo.toml | head -1)"
+          CARGO="$(awk -F'"' '/^version = / { print $2; exit }' src-tauri/Cargo.toml)"
           echo "package.json=$PKG tauri.conf.json=$TAURI Cargo.toml=$CARGO"
           test "$PKG" = "$TAURI"
           test "$PKG" = "$CARGO"
