@@ -4,12 +4,14 @@ import { AuditModule } from '../audit/audit.module';
 import { AuthModule } from '../auth/auth.module';
 import { InventoryModule } from '../inventory/inventory.module';
 import { AdminImportsController } from './admin-imports.controller';
+import { AdminExternalProductsController } from './admin-external-products.controller';
+import { ExternalProductsService } from './external-products.service';
 import { ImportsService } from './imports.service';
 
 @Module({
   imports: [AuthModule, AdminModule, InventoryModule, AuditModule],
-  controllers: [AdminImportsController],
-  providers: [ImportsService],
+  controllers: [AdminImportsController, AdminExternalProductsController],
+  providers: [ImportsService, ExternalProductsService],
   exports: [ImportsService],
 })
 export class ImportsModule {}

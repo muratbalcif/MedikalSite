@@ -15,6 +15,7 @@ import {
   PRODUCT_MANAGER_PERMISSION_CODES,
   STOCK_MANAGER_PERMISSION_CODES,
 } from '../src/modules/admin/constants/permissions';
+import { ensureBaseCategories } from '../src/modules/imports/external-catalog';
 
 const prisma = new PrismaClient();
 
@@ -180,7 +181,8 @@ async function seedAdmins(): Promise<void> {
   );
 }
 
-async function upsertCategory(data: {
+/** Creates the category when missing; an existing one keeps the admin's edits. */
+async function ensureCategory(data: {
   name: string;
   slug: string;
   parentId?: string;
@@ -188,19 +190,8 @@ async function upsertCategory(data: {
 }) {
   return prisma.category.upsert({
     where: { slug: data.slug },
-    update: {
-      name: data.name,
-      parentId: data.parentId,
-      sortOrder: data.sortOrder,
-      active: true,
-    },
-    create: {
-      name: data.name,
-      slug: data.slug,
-      parentId: data.parentId,
-      sortOrder: data.sortOrder,
-      active: true,
-    },
+    update: {},
+    create: { ...data, active: true },
   });
 }
 
@@ -209,7 +200,7 @@ async function seedChildCategories(
   children: readonly (readonly [name: string, slug: string])[],
 ): Promise<void> {
   for (const [index, [name, slug]] of children.entries()) {
-    await upsertCategory({
+    await ensureCategory({
       name,
       slug,
       parentId,
@@ -267,7 +258,7 @@ async function seedCatalog(): Promise<void> {
   ];
 
   for (const category of categories) {
-    const parent = await upsertCategory({
+    const parent = await ensureCategory({
       name: category.name,
       slug: category.slug,
       sortOrder: category.sortOrder,
@@ -294,7 +285,7 @@ async function seedCatalog(): Promise<void> {
   for (const [name, slug] of brands) {
     await prisma.brand.upsert({
       where: { slug },
-      update: { name, active: true },
+      update: {},
       create: { name, slug, active: true },
     });
   }
@@ -851,6 +842,7 @@ async function main(): Promise<void> {
   await ensureRbacCatalog();
   await seedAdmins();
   await seedCatalog();
+  await ensureBaseCategories(prisma);
   await seedMedicalProducts();
   await seedBankAccounts();
   await seedLegalPages();
