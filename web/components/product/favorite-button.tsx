@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { clientApiFetch } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/base";
+import { useHydrated } from "@/lib/use-hydrated";
 
 export function FavoriteButton({
   productId,
@@ -13,22 +15,36 @@ export function FavoriteButton({
   productSlug: string;
 }) {
   const router = useRouter();
-  const [active, setActive] = useState(false);
+  const queryClient = useQueryClient();
+  // One shared request for every card on the page; guests get null.
+  const { data: favorites } = useQuery({
+    queryKey: ["favorites"],
+    queryFn: async () => {
+      try {
+        return await clientApiFetch<{ productId: string }[]>("/favorites");
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) return null;
+        throw error;
+      }
+    },
+    retry: false,
+  });
+  const hydrated = useHydrated();
+  const active = Boolean(
+    hydrated && favorites?.some((favorite) => favorite.productId === productId),
+  );
   const [pending, setPending] = useState(false);
 
-  async function toggle(event: React.MouseEvent) {
-    event.preventDefault();
-    event.stopPropagation();
+  async function toggle() {
     if (pending) return;
     setPending(true);
     try {
       if (active) {
         await clientApiFetch(`/favorites/${productId}`, { method: "DELETE" });
-        setActive(false);
       } else {
         await clientApiFetch(`/favorites/${productId}`, { method: "POST" });
-        setActive(true);
       }
+      await queryClient.invalidateQueries({ queryKey: ["favorites"] });
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
         router.push(`/login?next=/products/${productSlug}`);
@@ -42,9 +58,10 @@ export function FavoriteButton({
   return (
     <button
       type="button"
-      aria-label={active ? "Favorilerden çıkar" : "Favorilere ekle"}
+      aria-label="Favorilere ekle"
+      aria-pressed={active}
       disabled={pending}
-      onClick={(event) => void toggle(event)}
+      onClick={() => void toggle()}
       className="absolute right-2 top-2 z-10 inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/95 text-muted shadow-sm transition hover:text-error disabled:opacity-60"
     >
       <svg

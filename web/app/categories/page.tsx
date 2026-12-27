@@ -8,7 +8,7 @@ import type { CategoryNode } from "@/types/api";
 
 export const metadata: Metadata = {
   title: "Kategoriler",
-  description: "İhtiyacınıza uygun klima ve soğutma ürünlerini keşfedin.",
+  description: "İhtiyacınıza uygun medikal ürün gruplarını keşfedin.",
   alternates: { canonical: "/categories" },
 };
 
@@ -124,7 +124,7 @@ export default async function CategoriesPage() {
           Kategoriler
         </h1>
         <p className="mt-2 max-w-2xl text-base text-text-secondary">
-          İhtiyacınıza uygun klima ve soğutma ürünlerini keşfedin.
+          İhtiyacınıza uygun medikal ürün gruplarını keşfedin.
         </p>
       </div>
 
@@ -134,13 +134,13 @@ export default async function CategoriesPage() {
             Kategorileri Keşfedin
           </h2>
           <p className="max-w-md text-sm text-text-secondary md:text-base">
-            İşletmeniz ve eviniz için doğru soğutma çözümünü bulun.
+            Eviniz ve kurumunuz için doğru medikal ürünü bulun.
           </p>
         </div>
         <div className="relative min-h-[140px] bg-primary/10 md:min-h-[200px]">
           <div className="absolute inset-0 flex items-center justify-center">
             <div className="flex h-24 w-24 items-center justify-center rounded-full bg-white/70 text-3xl font-bold text-primary shadow-sm">
-              FS
+              AM
             </div>
           </div>
         </div>

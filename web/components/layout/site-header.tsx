@@ -1,124 +1,58 @@
-"use client";
-
-import Link from "next/link";
 import Image from "next/image";
-import { usePathname } from "next/navigation";
-import clsx from "clsx";
+import Link from "next/link";
 import { CartNavLink } from "@/components/layout/cart-nav-link";
+import { CategoryMenu } from "@/components/layout/category-menu";
+import { HeaderAction } from "@/components/layout/header-action";
+import { HeaderSearch } from "@/components/layout/header-search";
 import { MobileNav } from "@/components/layout/mobile-nav";
-import { NavLink } from "@/components/layout/nav-link";
-import { SearchForm } from "@/components/layout/search-form";
 import type { CategoryNode } from "@/types/api";
 
-function flattenCategories(nodes: CategoryNode[]): CategoryNode[] {
-  const result: CategoryNode[] = [];
-  for (const node of nodes) {
-    result.push(node);
-    if (node.children?.length) {
-      result.push(...flattenCategories(node.children));
-    }
-  }
-  return result;
-}
-
-function CategoryBar({ categories }: { categories: CategoryNode[] }) {
-  const pathname = usePathname();
-
-  return (
-    <div className="hidden bg-primary md:block">
-      <div className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-4 py-2.5 [scrollbar-width:thin]">
-        <Link
-          href="/categories"
-          className={clsx(
-            "shrink-0 whitespace-nowrap rounded-lg px-3.5 py-2 text-[15px] font-semibold transition",
-            pathname.startsWith("/categories")
-              ? "bg-primary-light text-primary-dark"
-              : "text-white/90 hover:bg-white/10 hover:text-white",
-          )}
-        >
-          Tüm Kategoriler
-        </Link>
-        <Link
-          href="/campaigns"
-          className={clsx(
-            "shrink-0 whitespace-nowrap rounded-lg px-3.5 py-2 text-[15px] font-semibold transition",
-            pathname.startsWith("/campaigns")
-              ? "bg-primary-light text-primary-dark"
-              : "text-white/90 hover:bg-white/10 hover:text-white",
-          )}
-        >
-          Kampanyalar
-        </Link>
-        {categories.map((cat) => {
-          const href = `/categories/${cat.slug}`;
-          const active = pathname === href;
-          return (
-            <Link
-              key={cat.id}
-              href={href}
-              title={cat.name}
-              className={clsx(
-                "max-w-[12rem] shrink-0 truncate whitespace-nowrap rounded-lg px-3.5 py-2 text-[15px] font-medium transition",
-                active
-                  ? "bg-primary-light text-primary-dark"
-                  : "text-white/90 hover:bg-white/10 hover:text-white",
-              )}
-            >
-              {cat.name}
-            </Link>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
 export function SiteHeader({ categories }: { categories: CategoryNode[] }) {
-  const flat = flattenCategories(categories).slice(0, 8);
-
   return (
-    <header className="sticky top-0 z-40 bg-surface/95 shadow-[0_1px_0_rgba(15,23,42,0.04),0_8px_24px_rgba(15,23,42,0.04)] backdrop-blur">
-      <div className="mx-auto flex max-w-7xl items-center gap-5 px-4 py-4">
+    <header className="sticky top-0 z-40 border-b border-border bg-white">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3 md:flex-nowrap md:gap-4 lg:gap-6">
+        <div className="md:hidden">
+          <MobileNav categories={categories} />
+        </div>
         <Link
           href="/"
-          className="order-1 shrink-0 md:order-3"
-          aria-label="ANAMUR ACİL MEDİKAL & ANAMUR İŞİTME MERKEZİ"
+          className="shrink-0"
+          aria-label="ANAMUR ACİL MEDİKAL & ANAMUR İŞİTME MERKEZİ ana sayfa"
         >
           <Image
             src="/brand-wordmark.png"
             alt=""
-            aria-hidden="true"
-            width={1024}
-            height={1024}
-            className="h-12 w-12 object-contain md:hidden"
-          />
-          <Image
-            src="/brand-wordmark.png"
-            alt="ANAMUR ACİL MEDİKAL ve İŞİTME MERKEZİ"
             width={1429}
             height={594}
-            className="hidden h-16 w-auto max-w-[260px] object-contain md:block"
+            priority
+            sizes="180px"
+            className="h-11 w-auto object-contain md:h-16"
           />
         </Link>
-        <div className="order-3 hidden flex-1 md:order-1 md:block">
-          <SearchForm />
+        <div className="order-last w-full md:order-none md:min-w-0 md:flex-1">
+          <HeaderSearch categories={categories} />
         </div>
-        <nav className="order-2 hidden items-center gap-1 md:flex">
-          <NavLink href="/account" exact>
-            Hesabım
-          </NavLink>
-          <NavLink href="/account/favorites">Favoriler</NavLink>
+        <nav
+          aria-label="Hesap ve sepet"
+          className="ml-auto flex items-center md:ml-0"
+        >
+          <div className="hidden items-center md:flex">
+            <HeaderAction href="/account" icon="user" label="Hesabım" exact />
+            <HeaderAction
+              href="/account/orders"
+              icon="package"
+              label="Siparişlerim"
+            />
+            <HeaderAction
+              href="/account/favorites"
+              icon="heart"
+              label="Favorilerim"
+            />
+          </div>
           <CartNavLink />
         </nav>
-        <div className="order-2 ml-auto flex items-center gap-2 md:hidden">
-          <CartNavLink compact />
-          <MobileNav categories={flat} />
-        </div>
       </div>
-      <CategoryBar categories={flat} />
-      <div className="px-4 py-3 md:hidden">
-        <SearchForm />
-      </div>
+      <CategoryMenu categories={categories} />
     </header>
   );
 }

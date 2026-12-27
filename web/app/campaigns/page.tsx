@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { EmptyState } from "@/components/ui/empty-state";
+import { SafeImage } from "@/components/ui/safe-image";
 import { campaignTypeLabel } from "@/lib/order-labels";
 import { catalogService } from "@/services/catalog.service";
 
@@ -54,22 +55,38 @@ export default async function CampaignsIndexPage() {
             <Link
               key={campaign.id}
               href={`/campaigns/${campaign.slug}`}
-              className="rounded-xl border bg-white p-5 transition hover:border-accent/50"
+              className="overflow-hidden rounded-xl border border-border bg-white transition hover:border-accent/50"
             >
-              <p className="text-xs uppercase tracking-wide text-slate-500">
-                {campaignTypeLabel(campaign.type)}
-              </p>
-              <h2 className="mt-1 font-[family-name:var(--font-display)] text-xl text-navy">
-                {campaign.name}
-              </h2>
-              {campaign.description ? (
-                <p className="mt-2 line-clamp-3 text-sm text-slate-600">
-                  {campaign.description}
-                </p>
+              {campaign.imageUrl ? (
+                <span className="relative block aspect-[16/8] bg-primary-soft">
+                  <SafeImage
+                    src={campaign.imageUrl}
+                    alt=""
+                    fill
+                    sizes="(max-width:640px) 100vw, 33vw"
+                    className="object-cover"
+                  />
+                </span>
               ) : null}
-              <p className="mt-4 text-xs text-slate-500" suppressHydrationWarning>
-                Bitiş: {new Date(campaign.endsAt).toLocaleString("tr-TR")}
-              </p>
+              <div className="p-5">
+                <p className="text-xs uppercase tracking-wide text-slate-500">
+                  {campaignTypeLabel(campaign.type)}
+                </p>
+                <h2 className="mt-1 font-[family-name:var(--font-display)] text-xl text-navy">
+                  {campaign.title || campaign.name}
+                </h2>
+                {campaign.description ? (
+                  <p className="mt-2 line-clamp-3 text-sm text-slate-600">
+                    {campaign.description}
+                  </p>
+                ) : null}
+                <p
+                  className="mt-4 text-xs text-slate-500"
+                  suppressHydrationWarning
+                >
+                  Bitiş: {new Date(campaign.endsAt).toLocaleString("tr-TR")}
+                </p>
+              </div>
             </Link>
           ))}
         </section>

@@ -5,15 +5,9 @@ import { useQuery } from "@tanstack/react-query";
 import { clientApiFetch } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/base";
 import { cartItemCount, formatCartTotal, type CartSummary } from "@/lib/cart";
-import clsx from "clsx";
+import { Icon } from "@/components/ui/icon";
 
-type Props = {
-  className?: string;
-  onNavigate?: () => void;
-  compact?: boolean;
-};
-
-export function CartNavLink({ className, onNavigate, compact }: Props) {
+export function CartNavLink() {
   const cartQuery = useQuery({
     queryKey: ["cart"],
     queryFn: async () => {
@@ -37,32 +31,26 @@ export function CartNavLink({ className, onNavigate, compact }: Props) {
   return (
     <Link
       href="/cart"
-      onClick={onNavigate}
-      className={clsx(
-        "inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-[15px] font-semibold transition",
-        count > 0
-          ? "bg-primary-light text-primary-dark"
-          : "text-text-secondary hover:bg-primary-soft hover:text-primary",
-        className,
-      )}
+      className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-text-secondary transition hover:bg-primary-soft hover:text-primary"
       aria-label={
         count > 0
-          ? `Sepet, ${count} ürün${totalLabel ? `, ${totalLabel}` : ""}`
-          : "Sepet"
+          ? `Sepetim, ${count} ürün${totalLabel ? `, ${totalLabel}` : ""}`
+          : "Sepetim"
       }
     >
-      <span>Sepet</span>
-      {count > 0 ? (
-        <>
-          <span className="inline-flex min-w-[1.35rem] items-center justify-center rounded-full bg-accent px-1.5 py-0.5 text-[11px] font-bold text-white shadow-sm">
+      <span className="relative flex flex-col items-center gap-1 text-xs font-semibold">
+        <Icon name="cart" className="h-6 w-6" />
+        <span className="hidden md:block">Sepetim</span>
+        {count > 0 ? (
+          <span className="absolute -right-1.5 -top-1.5 inline-flex min-w-[1.2rem] items-center justify-center rounded-full bg-error px-1 py-0.5 text-[11px] font-bold leading-none text-white">
             {count > 99 ? "99+" : count}
           </span>
-          {!compact && totalLabel ? (
-            <span className="text-xs font-medium text-primary-dark/80">
-              {totalLabel}
-            </span>
-          ) : null}
-        </>
+        ) : null}
+      </span>
+      {totalLabel ? (
+        <span className="hidden text-sm font-bold text-primary-dark lg:block">
+          {totalLabel}
+        </span>
       ) : null}
     </Link>
   );

@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
 import { DM_Sans, Source_Serif_4 } from "next/font/google";
+import { AnnouncementBar } from "@/components/layout/announcement-bar";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { Providers } from "@/components/providers";
 import { catalogService } from "@/services/catalog.service";
+import { getStorefrontSettings } from "@/services/homepage.service";
+import type { SiteConfig } from "@/types/api";
 import "./globals.css";
 
 const body = DM_Sans({ subsets: ["latin"], variable: "--font-body" });
@@ -29,46 +32,39 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image" },
 };
 
+const FALLBACK_CONFIG: SiteConfig = {
+  siteName: "ANAMUR ACİL MEDİKAL & ANAMUR İŞİTME MERKEZİ",
+  supportEmail: "",
+  supportPhone: "",
+  address: "",
+  privacyUrl: "/gizlilik",
+  kvkkUrl: "/kvkk",
+  termsUrl: "/kullanim-kosullari",
+  bankTransferInfo: { bankName: "", iban: "", accountName: "" },
+};
+
 export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  let categories: Awaited<ReturnType<typeof catalogService.categories>> = [];
-  let config: Awaited<ReturnType<typeof catalogService.siteConfig>> | null =
-    null;
-  try {
-    [categories, config] = await Promise.all([
-      catalogService.categories(),
-      catalogService.siteConfig(),
-    ]);
-  } catch {
-    config = {
-      siteName: "ANAMUR ACİL MEDİKAL & ANAMUR İŞİTME MERKEZİ",
-      supportEmail: "",
-      supportPhone: "",
-      address: "",
-      privacyUrl: "/gizlilik",
-      kvkkUrl: "/kvkk",
-      termsUrl: "/kullanim-kosullari",
-      bankTransferInfo: {
-        bankName: "",
-        iban: "",
-        accountName: "",
-      },
-    };
-  }
+  // Each part has its own fallback so one failing call does not empty the others.
+  const [categories, config, settings] = await Promise.all([
+    catalogService.categories().catch(() => []),
+    catalogService.siteConfig().catch(() => FALLBACK_CONFIG),
+    getStorefrontSettings().catch(() => null),
+  ]);
 
   return (
     <html lang="tr">
       <body className={`${body.variable} ${display.variable} antialiased`}>
         <Providers>
-          <SiteHeader
-            categories={categories}
-          />
+          {settings ? <AnnouncementBar settings={settings} /> : null}
+          <SiteHeader categories={categories} />
           <main className="mx-auto min-h-[60vh] max-w-7xl px-4 py-6">
             {children}
           </main>
           <SiteFooter
-            config={config!}
+            config={config}
+            settings={settings}
             categories={categories}
           />
         </Providers>

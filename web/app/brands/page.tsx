@@ -98,7 +98,7 @@ export default async function BrandsPage() {
           Markalar
         </h1>
         <p className="mt-2 max-w-2xl text-base text-text-secondary">
-          Güvenilir markaların soğutma ve iklimlendirme ürünlerini inceleyin.
+          Medikal ürün markalarımızı inceleyin.
         </p>
       </div>
 
