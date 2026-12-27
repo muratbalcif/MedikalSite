@@ -1,4 +1,4 @@
-# FurkanSoğutma — production Docker deploy notes
+# Anamur Medikal — production Docker deploy notes
 
 Isolated stack: `docker-compose.production.yml` + root `.env.production`.
 Does **not** share networks or compose files with Rotawide or `api/docker-compose.yml` (local only).
@@ -19,7 +19,7 @@ Flow:
 git push origin main
     → GitHub Actions (.github/workflows/deploy-production.yml)
     → SSH → VPS
-    → /opt/furkansogutma
+    → /opt/anamurmedikal
     → git fetch + reset --hard origin/main
     → compose config validate
     → prisma migrate deploy
@@ -35,25 +35,25 @@ Manual run (same workflow): GitHub → Actions → **Production Deploy** → **R
 |--------|-------|
 | `PRODUCTION_SSH_PRIVATE_KEY` | Private key; public half in VPS `~/.ssh/authorized_keys` |
 | `PRODUCTION_HOST` | VPS hostname or IP |
-| `PRODUCTION_USER` | SSH user (e.g. `muratbalci`) |
+| `PRODUCTION_USER` | SSH user (`root` for this VPS) |
 
 Do **not** put `.env.production`, JWT, DB, Redis, Resend, or R2 secrets in GitHub.
 
 ### One-time VPS setup
 
-1. Clone repo at `/opt/furkansogutma` with `origin` able to `git fetch` (`main`).
-2. Create `/opt/furkansogutma/.env.production` from `.env.production.example`, `chmod 600`.
-3. Install Docker + Compose plugin; user in `docker` group.
+1. Clone repo at `/opt/anamurmedikal` with `origin` able to `git fetch` (`main`).
+2. Create `/opt/anamurmedikal/.env.production` from `.env.production.example`, `chmod 600`.
+3. Install Docker + Compose plugin; root SSH user (or a dedicated deployment user with Docker access).
 4. Add the GitHub Actions deploy public key to `~/.ssh/authorized_keys`.
 5. First bring-up if needed:
    `docker compose --env-file .env.production -f docker-compose.production.yml up -d --build`
 6. Nginx/SSL for `api` / `admin` / `www` / apex → `127.0.0.1:3100–3102`.
-   Browser POS lives under Admin: `https://admin.furkansogutma.net/pos`.
+   Browser POS lives under Admin: `https://admin.anamurmedikal.net/pos`.
 
 Emergency manual deploy on the VPS:
 
 ```bash
-bash /opt/furkansogutma/scripts/deploy-production.sh
+bash /opt/anamurmedikal/scripts/deploy-production.sh
 ```
 
 ## Prepare secrets
@@ -81,7 +81,7 @@ docker compose --env-file .env.production -f docker-compose.production.yml confi
 | Admin | `127.0.0.1:3101` |
 | Web | `127.0.0.1:3102` |
 
-Postgres and Redis are internal-only (`furkansogutma_internal`).
+Postgres and Redis are internal-only (`anamurmedikal_internal`).
 
 ## Safety
 
