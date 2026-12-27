@@ -10,6 +10,10 @@ import type {
 
 export const catalogService = {
   categories: () => serverApiFetch<CategoryNode[]>("/categories"),
+  categoryProducts: (slug: string, query = "limit=20") =>
+    serverApiFetch<Paginated<ProductListItem>>(
+      `/categories/${encodeURIComponent(slug)}/products?${query}`,
+    ),
   category: (slug: string) =>
     serverApiFetch<{ id: string; name: string; slug: string; description?: string | null }>(
       `/categories/${slug}`,
