@@ -1,12 +1,12 @@
 [package]
-name = "furkansogutma-pos"
+name = "anamurmedikal-pos"
 version = "1.0.0"
-description = "FurkanSoğutma Windows POS"
-authors = ["FurkanSoğutma"]
+description = "Anamur Medikal Windows POS"
+authors = ["Anamur Medikal"]
 edition = "2021"
 
 [lib]
-name = "furkansogutma_pos_lib"
+name = "anamurmedikal_pos_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

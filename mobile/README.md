@@ -13,7 +13,7 @@ Anamur Acil Medikal Android uygulaması; NestJS API’yi (`/api/v1`) kullanır.
 
 ## Package
 
-`com.furkansogutma.app`
+Android application ID is retained in Gradle to preserve compatibility with existing installations.
 
 ## Requirements
 
@@ -27,14 +27,14 @@ Anamur Acil Medikal Android uygulaması; NestJS API’yi (`/api/v1`) kullanır.
 ```text
 mobile/
 └── app/                 # Single Gradle module
-    └── src/main/java/com/furkansogutma/app/
+    └── src/main/java/<application-package>/
         ├── core/          # common, designsystem, network, navigation, datastore, notification
         ├── feature/       # vertical slices: presentation / domain / data
         │   ├── auth/, home/, product/, category/, search/, cart/
         │   ├── checkout/, order/, account/, favorite/, notification/
         │   ├── campaign/, banktransfer/, splash/
         ├── di/            # AppModule, NetworkModule, DataModule, DatabaseModule
-        ├── FurkanSogutmaApp.kt
+        ├── AnamurMedikalApp.kt
         └── MainActivity.kt
 ```
 
@@ -47,8 +47,8 @@ Flavors: `dev`, `staging`, `production`
 
 ```properties
 API_BASE_URL_DEV=http://10.0.2.2:3000/api/v1
-API_BASE_URL_STAGING=https://staging-api.furkansogutma.net/api/v1
-API_BASE_URL_PRODUCTION=https://api.furkansogutma.net/api/v1
+API_BASE_URL_STAGING=https://api.anamurmedikalisitme.com/api/v1
+API_BASE_URL_PRODUCTION=https://api.anamurmedikalisitme.com/api/v1
 ```
 
 Defaults:
@@ -56,8 +56,8 @@ Defaults:
 | Flavor | Default API base |
 |--------|------------------|
 | dev | `http://10.0.2.2:3000/api/v1` (emulator → host) |
-| staging | `https://staging-api.furkansogutma.net/api/v1` |
-| production | `https://api.furkansogutma.net/api/v1` |
+| staging | `https://api.anamurmedikalisitme.com/api/v1` |
+| production | `https://api.anamurmedikalisitme.com/api/v1` |
 
 Do **not** commit secrets or `google-services.json`.
 
@@ -87,8 +87,8 @@ bash scripts/android-release-aab.sh
 # → mobile/app/build/outputs/bundle/productionRelease/app-production-release.aab
 ```
 
-Production API default: `https://api.furkansogutma.net/api/v1`  
-Package: `com.furkansogutma.app` · version `1.0.0` (`versionCode` 1)
+Production API default: `https://api.anamurmedikalisitme.com/api/v1`  
+Android application ID is retained for compatibility with existing installations · version `1.0.0` (`versionCode` 2)
 
 ## Tests
 
@@ -106,15 +106,15 @@ Package: `com.furkansogutma.app` · version `1.0.0` (`versionCode` 1)
 
 ## Deep links
 
-- `furkansogutma://product/{slug}`
-- `furkansogutma://category/{slug}`
-- `furkansogutma://order/{id}`
+- `anamurmedikal://product/{slug}`
+- `anamurmedikal://category/{slug}`
+- `anamurmedikal://order/{id}`
 
 HTTPS App Links can be added later on the same routes.
 
 ## FCM
 
-`FurkanFirebaseMessagingService` registers device tokens via
+`AnamurFirebaseMessagingService` registers device tokens via
 `POST /api/v1/notifications/devices`. Add `google-services.json` and enable the
 Google Services Gradle plugin before production push.
 

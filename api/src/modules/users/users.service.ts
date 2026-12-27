@@ -63,6 +63,13 @@ export class UsersService {
     return user;
   }
 
+  async updatePasswordHash(id: string, passwordHash: string): Promise<void> {
+    await this.prisma.user.update({
+      where: { id },
+      data: { passwordHash },
+    });
+  }
+
   async updateStatus(id: string, status: UserStatus): Promise<User> {
     return this.prisma.user.update({
       where: { id },

@@ -5,7 +5,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
-        android:name=".FurkanSogutmaApp"
+        android:name=".AnamurMedikalApp"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -14,12 +14,12 @@
         android:networkSecurityConfig="@xml/network_security_config"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.FurkanSogutma">
+        android:theme="@style/Theme.AnamurMedikal">
 
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:theme="@style/Theme.FurkanSogutma"
+            android:theme="@style/Theme.AnamurMedikal"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -31,24 +31,24 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="furkansogutma" android:host="product" android:pathPrefix="/" />
+                <data android:scheme="anamurmedikal" android:host="product" android:pathPrefix="/" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="furkansogutma" android:host="category" android:pathPrefix="/" />
+                <data android:scheme="anamurmedikal" android:host="category" android:pathPrefix="/" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="furkansogutma" android:host="order" android:pathPrefix="/" />
+                <data android:scheme="anamurmedikal" android:host="order" android:pathPrefix="/" />
             </intent-filter>
         </activity>
 
         <service
-            android:name=".core.notification.FurkanFirebaseMessagingService"
+            android:name=".core.notification.AnamurFirebaseMessagingService"
             android:exported="false">
             <intent-filter>
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />

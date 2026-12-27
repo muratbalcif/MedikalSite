@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Encrypted-at-rest Postgres dump for FurkanSoğutma.
+# Encrypted-at-rest Postgres dump for Anamur Medikal.
 # Requires: pg_dump, gzip, openssl, env DATABASE_URL, BACKUP_PASSPHRASE
 # Optional: BACKUP_DIR, BACKUP_RETENTION_DAYS
 set -euo pipefail
@@ -8,7 +8,7 @@ ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 BACKUP_DIR="${BACKUP_DIR:-$ROOT_DIR/backups}"
 RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-14}"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-OUT_FILE="$BACKUP_DIR/furkansogutma_${STAMP}.sql.gz.enc"
+OUT_FILE="$BACKUP_DIR/anamurmedikal_${STAMP}.sql.gz.enc"
 TMP_FILE=""
 
 if [[ -z "${DATABASE_URL:-}" ]]; then
@@ -34,7 +34,7 @@ if [[ ! -d "$BACKUP_DIR" || ! -w "$BACKUP_DIR" ]]; then
   exit 1
 fi
 
-TMP_FILE="$(mktemp "$BACKUP_DIR/.furkansogutma_backup.XXXXXX")"
+TMP_FILE="$(mktemp "$BACKUP_DIR/.anamurmedikal_backup.XXXXXX")"
 cleanup_tmp() {
   if [[ -n "${TMP_FILE:-}" && -f "$TMP_FILE" ]]; then
     rm -f "$TMP_FILE"
@@ -84,6 +84,6 @@ trap - EXIT
 SIZE="$(wc -c < "$OUT_FILE" | tr -d ' ')"
 echo "OK: backup size=${SIZE} bytes"
 
-find "$BACKUP_DIR" -name 'furkansogutma_*.sql.gz.enc' -type f -mtime "+${RETENTION_DAYS}" -print -delete || true
+find "$BACKUP_DIR" -name 'anamurmedikal_*.sql.gz.enc' -type f -mtime "+${RETENTION_DAYS}" -print -delete || true
 echo "Retention: deleted backups older than ${RETENTION_DAYS} days (if any)"
 exit 0

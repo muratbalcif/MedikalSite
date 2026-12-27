@@ -27,7 +27,7 @@ private val LightColors = lightColorScheme(
 )
 
 @Composable
-fun FurkanSogutmaTheme(content: @Composable () -> Unit) {
+fun AnamurMedikalTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = LightColors,
         typography = FurkanTypography,

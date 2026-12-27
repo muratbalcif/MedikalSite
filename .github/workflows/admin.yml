@@ -26,14 +26,14 @@ jobs:
       postgres:
         image: postgres:16-alpine
         env:
-          POSTGRES_USER: furkansogutma
-          POSTGRES_PASSWORD: furkansogutma
-          POSTGRES_DB: furkansogutma
+          POSTGRES_USER: anamurmedikal
+          POSTGRES_PASSWORD: anamurmedikal
+          POSTGRES_DB: anamurmedikal
         ports:
           # Host 5434 is GitHub Actions mapping only. Tests read DATABASE_URL.
           - 5434:5432
         options: >-
-          --health-cmd "pg_isready -U furkansogutma -d furkansogutma"
+          --health-cmd "pg_isready -U anamurmedikal -d anamurmedikal"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
@@ -68,7 +68,7 @@ jobs:
         working-directory: api
         env:
           NODE_ENV: test
-          DATABASE_URL: postgresql://furkansogutma:furkansogutma@localhost:5434/furkansogutma
+          DATABASE_URL: postgresql://anamurmedikal:anamurmedikal@localhost:5434/anamurmedikal
           REDIS_URL: redis://localhost:6379
           JWT_ACCESS_SECRET: ci-access-secret-min-16
           JWT_REFRESH_SECRET: ci-refresh-secret-min-16
@@ -90,7 +90,7 @@ jobs:
         env:
           NODE_ENV: test
           PORT: 3000
-          DATABASE_URL: postgresql://furkansogutma:furkansogutma@localhost:5434/furkansogutma
+          DATABASE_URL: postgresql://anamurmedikal:anamurmedikal@localhost:5434/anamurmedikal
           REDIS_URL: redis://localhost:6379
           JWT_ACCESS_SECRET: ci-access-secret-min-16
           JWT_REFRESH_SECRET: ci-refresh-secret-min-16

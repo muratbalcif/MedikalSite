@@ -16,7 +16,7 @@ import kotlinx.coroutines.launch
  * Without it the service class still compiles; runtime registration is no-op until Firebase is configured.
  */
 @AndroidEntryPoint
-class FurkanFirebaseMessagingService : FirebaseMessagingService() {
+class AnamurFirebaseMessagingService : FirebaseMessagingService() {
 
     @Inject lateinit var settings: AppSettingsDataStore
     @Inject lateinit var accountRepository: AccountRepository

@@ -1,6 +1,6 @@
-# Multi-stage production image for FurkanSoğutma API.
+# Multi-stage production image for Anamur Medikal API.
 # Build from repository root (monorepo lockfile):
-#   docker build -f api/Dockerfile -t furkansogutma-api .
+#   docker build -f api/Dockerfile -t anamurmedikal-api .
 
 FROM node:22-alpine AS deps
 WORKDIR /app
@@ -9,7 +9,7 @@ COPY api/package.json ./api/
 COPY web/package.json ./web/
 COPY admin/package.json ./admin/
 COPY pos/package.json ./pos/
-RUN npm ci -w furkansogutma-api --include-workspace-root=false --ignore-scripts
+RUN npm ci -w anamurmedikal-api --include-workspace-root=false --ignore-scripts
 
 FROM node:22-alpine AS build
 WORKDIR /app
@@ -35,7 +35,7 @@ COPY api/package.json ./api/
 COPY web/package.json ./web/
 COPY admin/package.json ./admin/
 COPY pos/package.json ./pos/
-RUN npm ci -w furkansogutma-api --omit=dev --include-workspace-root=false --ignore-scripts \
+RUN npm ci -w anamurmedikal-api --omit=dev --include-workspace-root=false --ignore-scripts \
   && npm cache clean --force
 COPY --from=build /app/api/dist ./api/dist
 COPY --from=build /app/api/prisma ./api/prisma

@@ -4,10 +4,17 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.hilt)
     alias(libs.plugins.ksp)
-    alias(libs.plugins.google.services)
+    alias(libs.plugins.google.services) apply false
 }
 
 import java.util.Properties
+
+// Firebase Messaging is used by the app, but the Firebase project file is
+// intentionally not committed. Apply the Google Services plugin only when a
+// developer/CI environment provides its own google-services.json.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
 
 val localProperties = Properties().apply {
     val file = rootProject.file("local.properties")
@@ -42,7 +49,7 @@ android {
         vectorDrawables.useSupportLibrary = true
 
         // Deep links
-        manifestPlaceholders["deepLinkHost"] = "furkansogutma"
+        manifestPlaceholders["deepLinkHost"] = "anamurmedikal"
     }
 
     buildFeatures {
@@ -69,7 +76,7 @@ android {
                 "String",
                 "API_BASE_URL",
                 // Emulator → host machine. Physical device + prod API: set API_BASE_URL_DEV in api-urls.properties.
-                "\"${apiUrl("API_BASE_URL_DEV", "https://furkansogutma.net/api/v1")}\"",
+                "\"${apiUrl("API_BASE_URL_DEV", "https://api.anamurmedikalisitme.com/api/v1")}\"",
             )
             buildConfigField("String", "ENVIRONMENT", "\"dev\"")
         }
@@ -80,7 +87,7 @@ android {
             buildConfigField(
                 "String",
                 "API_BASE_URL",
-                "\"${apiUrl("API_BASE_URL_STAGING", "https://api.furkansogutma.net/api/v1")}\"",
+                "\"${apiUrl("API_BASE_URL_STAGING", "https://api.anamurmedikalisitme.com/api/v1")}\"",
             )
             buildConfigField("String", "ENVIRONMENT", "\"staging\"")
         }
@@ -89,7 +96,7 @@ android {
             buildConfigField(
                 "String",
                 "API_BASE_URL",
-                "\"${apiUrl("API_BASE_URL_PRODUCTION", "https://api.furkansogutma.net/api/v1")}\"",
+                "\"${apiUrl("API_BASE_URL_PRODUCTION", "https://api.anamurmedikalisitme.com/api/v1")}\"",
             )
             buildConfigField("String", "ENVIRONMENT", "\"production\"")
         }

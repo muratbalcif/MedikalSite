@@ -34,7 +34,7 @@ export function LoginPage({
         className="w-full max-w-md rounded-2xl border border-[var(--border)] bg-white p-8 shadow-lg"
       >
         <p className="text-sm font-semibold uppercase tracking-wide text-[var(--primary)]">
-          FurkanSoğutma
+          Anamur Medikal
         </p>
         <h1 className="mt-1 text-3xl font-bold text-[var(--text)]">POS Giriş</h1>
         <p className="mt-2 text-sm text-[var(--muted)]">

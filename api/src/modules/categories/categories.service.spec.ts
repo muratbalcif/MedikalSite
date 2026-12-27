@@ -9,8 +9,10 @@ describe('CategoriesService', () => {
       findMany: jest.fn(),
       create: jest.fn(),
       update: jest.fn(),
+      delete: jest.fn(),
       count: jest.fn(),
     },
+    product: { count: jest.fn() },
     $transaction: jest.fn(),
   };
 
@@ -60,6 +62,40 @@ describe('CategoriesService', () => {
     await expect(
       service.update('c1', { parentId: 'c1' }),
     ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('permanently deletes a category with no children or products', async () => {
+    const category = {
+      id: 'c1',
+      parentId: null,
+      name: 'Klima',
+      slug: 'klima',
+      image: null,
+      sortOrder: 0,
+      active: false,
+    };
+    prisma.category.findUnique.mockResolvedValue(category);
+    prisma.category.count.mockResolvedValue(0);
+    prisma.product.count.mockResolvedValue(0);
+    prisma.category.delete.mockResolvedValue(category);
+
+    const result = await service.delete('c1');
+
+    expect(prisma.category.delete).toHaveBeenCalledWith({ where: { id: 'c1' } });
+    expect(result.id).toBe('c1');
+  });
+
+  it('rejects permanent deletion while products are assigned', async () => {
+    prisma.category.findUnique.mockResolvedValue({
+      id: 'c1',
+      name: 'Klima',
+      slug: 'klima',
+    });
+    prisma.category.count.mockResolvedValue(0);
+    prisma.product.count.mockResolvedValue(2);
+
+    await expect(service.delete('c1')).rejects.toBeInstanceOf(ConflictException);
+    expect(prisma.category.delete).not.toHaveBeenCalled();
   });
 
   it('builds nested public tree and excludes inactive', async () => {

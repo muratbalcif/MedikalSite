@@ -4,7 +4,7 @@
 #     --build-arg NEXT_PUBLIC_API_BASE_URL=https://api.example.com/api/v1 \
 #     --build-arg NEXT_PUBLIC_SITE_URL=https://example.com \
 #     --build-arg NEXT_PUBLIC_R2_PUBLIC_URL=https://cdn.example.com \
-#     -t furkansogutma-web .
+#     -t anamurmedikal-web .
 #
 # NEXT_PUBLIC_* are baked in at build time — never pass secrets as build args.
 
@@ -15,7 +15,7 @@ COPY web/package.json ./web/
 COPY admin/package.json ./admin/
 COPY api/package.json ./api/
 COPY pos/package.json ./pos/
-RUN npm ci -w furkansogutma-web --include-workspace-root=false
+RUN npm ci -w anamurmedikal-web --include-workspace-root=false
 
 FROM node:22-alpine AS build
 WORKDIR /app
@@ -35,7 +35,7 @@ ENV NEXT_PUBLIC_API_BASE_URL=$NEXT_PUBLIC_API_BASE_URL \
     NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL \
     NEXT_PUBLIC_R2_PUBLIC_URL=$NEXT_PUBLIC_R2_PUBLIC_URL
 
-RUN npm run build -w furkansogutma-web
+RUN npm run build -w anamurmedikal-web
 
 FROM node:22-alpine AS production
 WORKDIR /app

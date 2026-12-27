@@ -131,31 +131,29 @@ export class CategoriesService {
     return this.toResponse(category);
   }
 
-  async softDelete(id: string): Promise<CategoryResponseDto> {
+  async delete(id: string): Promise<CategoryResponseDto> {
     const existing = await this.prisma.category.findUnique({ where: { id } });
     if (!existing) {
       throw new NotFoundException('Category not found');
     }
 
+    // Count all children/products, including inactive records. Historical and
+    // inactive catalog references must never be orphaned by a hard delete.
     const [childCount, productCount] = await Promise.all([
-      this.prisma.category.count({ where: { parentId: id, active: true } }),
-      this.prisma.product.count({ where: { categoryId: id, active: true } }),
+      this.prisma.category.count({ where: { parentId: id } }),
+      this.prisma.product.count({ where: { categoryId: id } }),
     ]);
 
-    // Never hard-delete when children/products exist; soft-deactivate instead.
     if (childCount > 0 || productCount > 0) {
-      const category = await this.prisma.category.update({
-        where: { id },
-        data: { active: false },
-      });
-      return this.toResponse(category);
+      const reasons: string[] = [];
+      if (childCount > 0) reasons.push(`${childCount} alt kategori`);
+      if (productCount > 0) reasons.push(`${productCount} ürün`);
+      throw new ConflictException(
+        `Kategori kalıcı olarak silinemiyor: ${reasons.join(' ve ')} bu kategoriye bağlı. Önce bağlı kayıtları taşıyın veya kaldırın.`,
+      );
     }
 
-    const category = await this.prisma.category.update({
-      where: { id },
-      data: { active: false },
-    });
-
+    const category = await this.prisma.category.delete({ where: { id } });
     return this.toResponse(category);
   }
 

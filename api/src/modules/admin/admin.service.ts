@@ -249,6 +249,53 @@ export class AdminService {
     }
   }
 
+  async createAdminUser(input: {
+    email: string;
+    firstName: string;
+    lastName: string;
+    passwordHash: string;
+    roleCode: AdminRoleCode;
+  }): Promise<{ userId: string; email: string; firstName: string; lastName: string; roles: string[] }> {
+    const role = await this.prisma.adminRole.findUniqueOrThrow({
+      where: { code: input.roleCode },
+    });
+
+    const user = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.user.create({
+        data: {
+          email: input.email,
+          passwordHash: input.passwordHash,
+          firstName: input.firstName,
+          lastName: input.lastName,
+          userType: 'INDIVIDUAL',
+          status: 'ACTIVE',
+        },
+      });
+      const adminUser = await tx.adminUser.create({
+        data: { userId: created.id },
+      });
+      await tx.adminUserRole.create({
+        data: { adminUserId: adminUser.id, roleId: role.id },
+      });
+      return created;
+    });
+
+    return {
+      userId: user.id,
+      email: user.email,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      roles: [input.roleCode],
+    };
+  }
+
+  async updatePasswordHash(userId: string, passwordHash: string): Promise<void> {
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { passwordHash },
+    });
+  }
+
   async assignRoleToUser(
     userId: string,
     roleCode: AdminRoleCode,

@@ -846,7 +846,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "furkansogutma-pos"
+name = "anamurmedikal-pos"
 version = "1.0.0"
 dependencies = [
  "serde",

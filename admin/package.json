@@ -1,5 +1,5 @@
 {
-  "name": "furkansogutma-admin",
+  "name": "anamurmedikal-admin",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -15,7 +15,7 @@
     "@tanstack/react-query": "^5.103.1",
     "clsx": "^2.1.1",
     "decimal.js": "^10.6.0",
-    "furkansogutma-pos": "*",
+    "anamurmedikal-pos": "*",
     "next": "^15.5.25",
     "react": "19.1.0",
     "react-dom": "19.1.0",

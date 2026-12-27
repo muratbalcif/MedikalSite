@@ -31,7 +31,7 @@ export function RegisterSelectPage({
     <div className="flex h-full flex-col bg-[var(--bg)]">
       <header className="flex items-center justify-between border-b border-[var(--border)] bg-white px-6 py-4">
         <div>
-          <p className="text-sm font-semibold text-[var(--primary)]">FurkanSoğutma POS</p>
+          <p className="text-sm font-semibold text-[var(--primary)]">Anamur Medikal POS</p>
           <h1 className="text-2xl font-bold">Kasa Seç</h1>
         </div>
         <div className="flex items-center gap-4">

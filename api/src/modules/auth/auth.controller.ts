@@ -29,6 +29,7 @@ import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { RegisterDto } from './dto/register.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { DeleteAccountDto } from './dto/delete-account.dto';
+import { ChangePasswordDto } from './dto/change-password.dto';
 import { JwtAccessGuard } from './guards/jwt-access.guard';
 import { AuthenticatedUser } from './types/authenticated-user.type';
 
@@ -107,6 +108,24 @@ export class AuthController {
     @Body() dto: UpdateProfileDto,
   ): Promise<UserResponseDto> {
     return this.authService.updateProfile(request.user.id, dto);
+  }
+
+  @Post('change-password')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAccessGuard)
+  @ApiBearerAuth('access-token')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Change the authenticated user password' })
+  @ApiOkResponse({ schema: { example: { success: true } } })
+  changePassword(
+    @Req() request: Request & { user: AuthenticatedUser },
+    @Body() dto: ChangePasswordDto,
+  ): Promise<{ success: true }> {
+    return this.authService.changePassword(
+      request.user.id,
+      dto.currentPassword,
+      dto.newPassword,
+    );
   }
 
   @Post('account/delete')

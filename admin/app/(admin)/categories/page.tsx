@@ -61,6 +61,7 @@ export default function CategoriesPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [formError, setFormError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [slugTouched, setSlugTouched] = useState(false);
 
   const list = useQuery({
@@ -124,10 +125,30 @@ export default function CategoriesPage() {
     },
   });
 
-  const deleteMutation = useMutation({
-    mutationFn: (id: string) => catalogService.deleteCategory(id),
+  const statusMutation = useMutation({
+    mutationFn: ({ id, active }: { id: string; active: boolean }) =>
+      catalogService.updateCategory(id, { active }),
+    onMutate: () => setActionError(null),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["admin-categories"] });
+    },
+    onError: (err: Error) => {
+      setActionError(
+        err instanceof ApiError ? err.message : err.message || "Kategori durumu değiştirilemedi",
+      );
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => catalogService.deleteCategory(id),
+    onMutate: () => setActionError(null),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["admin-categories"] });
+    },
+    onError: (err: Error) => {
+      setActionError(
+        err instanceof ApiError ? err.message : err.message || "Kategori silinemedi",
+      );
     },
   });
 
@@ -250,6 +271,12 @@ export default function CategoriesPage() {
           </form>
         ) : null}
 
+        {actionError ? (
+          <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            {actionError}
+          </p>
+        ) : null}
+
         {list.isLoading ? (
           <p className="text-sm text-slate-500">Yükleniyor…</p>
         ) : list.isError ? (
@@ -298,6 +325,22 @@ export default function CategoriesPage() {
                               Düzenle
                             </button>
                           ) : null}
+                          {canUpdate ? (
+                            <button
+                              type="button"
+                              className="rounded border px-2 py-1 text-xs"
+                              disabled={statusMutation.isPending}
+                              onClick={() => {
+                                const nextActive = !row.active;
+                                const action = nextActive ? "aktif etmek" : "pasife almak";
+                                if (window.confirm(`"${row.name}" kategorisini ${action} istiyor musunuz?`)) {
+                                  statusMutation.mutate({ id: row.id, active: nextActive });
+                                }
+                              }}
+                            >
+                              {row.active ? "Pasif et" : "Aktif et"}
+                            </button>
+                          ) : null}
                           {canDelete ? (
                             <button
                               type="button"
@@ -306,7 +349,7 @@ export default function CategoriesPage() {
                               onClick={() => {
                                 if (
                                   window.confirm(
-                                    `"${row.name}" kategorisini silmek istiyor musunuz?`,
+                                    `"${row.name}" kategorisi veritabanından kalıcı olarak silinecek. Bu işlem geri alınamaz. Devam etmek istiyor musunuz?`,
                                   )
                                 ) {
                                   deleteMutation.mutate(row.id);
