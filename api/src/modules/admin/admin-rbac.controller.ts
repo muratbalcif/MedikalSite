@@ -5,6 +5,7 @@ import {
   Get,
   NotFoundException,
   ConflictException,
+  BadRequestException,
   Param,
   ParseUUIDPipe,
   Post,
@@ -64,6 +65,9 @@ export class AdminRbacController {
   @Post('users')
   @ApiOperation({ summary: 'Create an employee account and assign a role' })
   async createUser(@Body() dto: CreateAdminUserDto) {
+    if (dto.roleCode === AdminRoleCode.SUPER_ADMIN) {
+      throw new BadRequestException('Yeni çalışan hesabına sistem yöneticisi yetkisi verilemez.');
+    }
     if (await this.adminService.lookupUserByEmail(dto.email)) {
       throw new ConflictException(
         'Bu e-posta adresi zaten kayıtlı.',
@@ -87,8 +91,8 @@ export class AdminRbacController {
   @ApiOperation({ summary: 'Generate a temporary password for an employee' })
   async resetPassword(@Param('userId', ParseUUIDPipe) userId: string) {
     const user = await this.adminService.getUserSummary(userId);
-    if (!user) {
-      throw new NotFoundException('User not found');
+    if (!user || user.roles.length === 0) {
+      throw new NotFoundException('Çalışan hesabı bulunamadı.');
     }
     const temporaryPassword = randomBytes(18).toString('base64url');
     const passwordHash = await this.passwordService.hash(temporaryPassword);
