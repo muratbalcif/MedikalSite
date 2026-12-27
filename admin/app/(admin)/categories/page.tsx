@@ -6,11 +6,13 @@ import { ModulePage } from "@/components/auth/module-page";
 import { usePermissions } from "@/hooks/use-permissions";
 import { ApiError } from "@/lib/api-client";
 import { catalogService } from "@/services/admin-api.service";
+import { uploadResizedImage } from "@/lib/r2-image-upload";
 
 type CategoryRow = {
   id: string;
   name: string;
   slug: string;
+  image?: string | null;
   active: boolean;
   parentId?: string | null;
   sortOrder?: number;
@@ -20,6 +22,7 @@ const EMPTY_FORM = {
   name: "",
   slug: "",
   parentId: "",
+  image: "",
   sortOrder: "0",
   active: true,
 };
@@ -63,6 +66,7 @@ export default function CategoriesPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [slugTouched, setSlugTouched] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
 
   const list = useQuery({
     queryKey: ["admin-categories"],
@@ -83,6 +87,7 @@ export default function CategoriesPage() {
       name: row.name,
       slug: row.slug,
       parentId: row.parentId ?? "",
+      image: row.image ?? "",
       sortOrder: String(row.sortOrder ?? 0),
       active: row.active,
     });
@@ -100,6 +105,7 @@ export default function CategoriesPage() {
         name: form.name.trim(),
         slug: form.slug.trim(),
         parentId: form.parentId.trim() || undefined,
+        image: form.image.trim() || undefined,
         sortOrder: Number(form.sortOrder) || 0,
         active: form.active,
       };
@@ -107,6 +113,7 @@ export default function CategoriesPage() {
         return catalogService.updateCategory(editingId, {
           ...body,
           parentId: form.parentId.trim() ? form.parentId.trim() : null,
+          image: form.image.trim() || null,
         });
       }
       return catalogService.createCategory(body);
@@ -151,6 +158,20 @@ export default function CategoriesPage() {
       );
     },
   });
+
+  async function onPickCategoryImage(file: File | null) {
+    if (!file) return;
+    setUploadingImage(true);
+    setFormError(null);
+    try {
+      const uploaded = await uploadResizedImage({ file, folder: "categories" });
+      setForm((current) => ({ ...current, image: uploaded.publicUrl }));
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : "Kategori görseli yüklenemedi");
+    } finally {
+      setUploadingImage(false);
+    }
+  }
 
   const rows = list.data?.items ?? [];
   const parentOptions = rows.filter((row) => row.id !== editingId);
@@ -212,6 +233,36 @@ export default function CategoriesPage() {
                 setForm((f) => ({ ...f, slug: e.target.value }));
               }}
             />
+            <div className="space-y-2 sm:col-span-2">
+              <label className="block text-sm font-medium text-slate-700">Kategori görseli</label>
+              <div className="flex flex-wrap items-center gap-3">
+                {form.image ? (
+                  <img src={form.image} alt="Kategori önizleme" className="h-24 w-24 rounded-lg border bg-slate-50 object-cover" />
+                ) : (
+                  <div className="flex h-24 w-24 items-center justify-center rounded-lg border border-dashed bg-slate-50 text-xs text-slate-400">Görsel yok</div>
+                )}
+                <div className="space-y-2">
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    disabled={uploadingImage || saveMutation.isPending}
+                    className="block max-w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-sm"
+                    onChange={(event) => {
+                      void onPickCategoryImage(event.target.files?.[0] ?? null);
+                      event.currentTarget.value = "";
+                    }}
+                  />
+                  <p className="text-xs text-slate-500">
+                    {uploadingImage ? "Görsel optimize ediliyor ve yükleniyor…" : "JPG, PNG veya WebP. Görsel otomatik optimize edilir."}
+                  </p>
+                  {form.image ? (
+                    <button type="button" className="text-xs text-red-600 underline" onClick={() => setForm((current) => ({ ...current, image: "" }))}>
+                      Görseli kaldır
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            </div>
             <select
               className="rounded border px-3 py-2 text-sm"
               value={form.parentId}
@@ -252,7 +303,7 @@ export default function CategoriesPage() {
             <div className="flex gap-2 sm:col-span-2">
               <button
                 type="submit"
-                disabled={saveMutation.isPending}
+                disabled={saveMutation.isPending || uploadingImage}
                 className="rounded-md bg-[#16324f] px-3 py-2 text-sm text-white disabled:opacity-50"
               >
                 {saveMutation.isPending ? "Kaydediliyor…" : "Kaydet"}
@@ -292,6 +343,7 @@ export default function CategoriesPage() {
             <table className="min-w-full text-left text-sm">
               <thead className="bg-slate-50 text-slate-600">
                 <tr>
+                  <th className="px-4 py-3 font-medium">Görsel</th>
                   <th className="px-4 py-3 font-medium">Ad</th>
                   <th className="px-4 py-3 font-medium">Slug</th>
                   <th className="px-4 py-3 font-medium">Üst</th>
@@ -306,6 +358,7 @@ export default function CategoriesPage() {
                   )?.name;
                   return (
                     <tr key={row.id} className="border-t border-slate-100">
+                      <td className="px-4 py-3">{row.image ? <img src={row.image} alt="" className="h-10 w-10 rounded-md border object-cover" /> : <span className="text-xs text-slate-400">—</span>}</td>
                       <td className="px-4 py-3">{row.name}</td>
                       <td className="px-4 py-3 text-slate-500">{row.slug}</td>
                       <td className="px-4 py-3 text-slate-500">
