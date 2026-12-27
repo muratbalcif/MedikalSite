@@ -176,6 +176,29 @@ export class AuthService {
     return this.usersService.toResponse(user, access);
   }
 
+  async changePassword(
+    userId: string,
+    currentPassword: string,
+    newPassword: string,
+  ): Promise<{ success: true }> {
+    const user = await this.usersService.findByIdOrThrow(userId);
+    const currentPasswordValid = await this.passwordService.verify(
+      user.passwordHash,
+      currentPassword,
+    );
+    if (!currentPasswordValid) {
+      throw new UnauthorizedException('Mevcut şifre hatalı.');
+    }
+    if (currentPassword === newPassword) {
+      throw new BadRequestException('Yeni şifre mevcut şifreden farklı olmalı.');
+    }
+
+    const passwordHash = await this.passwordService.hash(newPassword);
+    await this.usersService.updatePasswordHash(userId, passwordHash);
+    await this.tokenService.revokeAllRefreshTokensForUser(userId);
+    return { success: true };
+  }
+
   async deleteAccount(
     userId: string,
     password: string,
