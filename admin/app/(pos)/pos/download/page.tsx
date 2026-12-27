@@ -4,7 +4,6 @@ import Link from "next/link";
 import { RequireAuth } from "@/components/auth/require-auth";
 import {
   POS_WINDOWS_DOWNLOAD_URL,
-  POS_WINDOWS_RELEASES_URL,
   POS_WINDOWS_SETUP_FILENAME,
 } from "@/lib/pos-download";
 
@@ -34,16 +33,8 @@ export default function PosWindowsDownloadPage() {
         </a>
 
         <p className="text-sm text-slate-500">
-          Kurulum dosyası şu an imzasızdır (SmartScreen uyarısı çıkabilir). Tüm
-          sürümler:{" "}
-          <a
-            href={POS_WINDOWS_RELEASES_URL}
-            className="font-medium text-[#1b6b8f] underline"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            GitHub Releases
-          </a>
+          Kurulum dosyası Anamur Medikal sunucusundan indirilir. Dosya şu an
+          dijital olarak imzalanmadığı için Windows SmartScreen uyarısı gösterebilir.
         </p>
 
         <Link
