@@ -12,7 +12,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 @HiltAndroidApp
-class FurkanSogutmaApp : Application() {
+class AnamurMedikalApp : Application() {
 
     @Inject lateinit var settings: AppSettingsDataStore
 
@@ -35,6 +35,6 @@ class FurkanSogutmaApp : Application() {
     }
 
     companion object {
-        private const val TAG = "FurkanSogutmaApp"
+        private const val TAG = "AnamurMedikalApp"
     }
 }
