@@ -4,6 +4,7 @@ Tauri 2 + React + TypeScript market satış istemcisi.
 
 **Production web POS (Admin altında):** https://admin.anamurmedikalisitme.com/pos  
 **Windows .exe indir:** https://admin.anamurmedikalisitme.com/pos/download  
+**Installer dosyası:** VPS `/opt/anamurmedikal/downloads/AnamurMedikal-POS-Setup.exe` → Admin `/downloads/AnamurMedikal-POS-Setup.exe`
 Ayrı `pos.*` domain yok. Aynı `pos/` React iş mantığı; Admin JWT ile çalışır.
 
 ## Gereksinimler
@@ -62,7 +63,7 @@ Workflow: `.github/workflows/pos-windows-release.yml`
 | Runner | `windows-latest` |
 | Target | `x86_64-pc-windows-msvc` |
 | Installer | **NSIS** (+ MSI) |
-| Artifact | `anamurmedikal-pos-windows` |
+| Artifact | `anamurmedikal-pos-windows` (CI içi; public indirme VPS üzerinden) |
 | API | `https://api.anamurmedikalisitme.com/api/v1` |
 | Signing | **Unsigned** — Windows installer currently unsigned |
 | Auto-update | Phase 6’da yok |
@@ -73,6 +74,8 @@ git push origin pos-v1.0.0
 ```
 
 Mac `npm run tauri build` Windows NSIS kanıtı değildir.
+
+Başarılı workflow sonunda installer SSH/SCP ile production VPS'e `/opt/anamurmedikal/downloads/AnamurMedikal-POS-Setup.exe` konumuna aktarılır. Son kullanıcı indirmesi GitHub Releases üzerinden değil `https://admin.anamurmedikalisitme.com/downloads/AnamurMedikal-POS-Setup.exe` adresinden yapılır. `docker-compose.production.yml` bu klasörü Admin container'ına read-only bağlar.
 
 ### Code signing (future)
 
