@@ -3,7 +3,13 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { PriceType, Prisma, UserType } from '@prisma/client';
+import {
+  CustomerPrice,
+  PriceType,
+  Prisma,
+  ProductPrice,
+  UserType,
+} from '@prisma/client';
 import { toMoneyString } from '../../common/utils/money.util';
 import { CampaignsService } from '../campaigns/campaigns.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -20,6 +26,17 @@ import {
 export interface PriceResolutionContext {
   customerId?: string;
   userType?: UserType;
+}
+
+type PriceRow = Pick<ProductPrice, 'price' | 'currency' | 'validTo'>;
+type Lookup<T> = T | null | undefined | Promise<T | null | undefined>;
+
+interface PriceLookup {
+  productPrice(type: PriceType): Lookup<PriceRow & { type: PriceType }>;
+  customerPrice(customerId: string): Lookup<PriceRow>;
+  campaignPrice(
+    retail: Prisma.Decimal,
+  ): Lookup<{ amount: Prisma.Decimal; campaignId: string }>;
 }
 
 @Injectable()
@@ -45,20 +62,30 @@ export class PriceService {
     context: PriceResolutionContext = {},
   ): Promise<ResolvedPriceDto | null> {
     const now = new Date();
-    const retail = await this.findValidProductPrice(
-      productId,
-      PriceType.RETAIL,
-      now,
+    return this.resolveWith(
+      {
+        productPrice: (type) =>
+          this.findValidProductPrice(productId, type, now),
+        customerPrice: (customerId) =>
+          this.findValidCustomerPrice(customerId, productId, now),
+        campaignPrice: (retail) =>
+          this.campaignsService.resolveCampaignPrice(productId, retail, now),
+      },
+      context,
     );
+  }
+
+  /** Single implementation of the resolution order; lookups decide where rows come from. */
+  private async resolveWith(
+    lookup: PriceLookup,
+    context: PriceResolutionContext,
+  ): Promise<ResolvedPriceDto | null> {
+    const retail = await lookup.productPrice(PriceType.RETAIL);
     const baseRetail = retail?.price ?? null;
     const currencyFallback = retail?.currency ?? 'TRY';
 
     if (context.customerId) {
-      const customerPrice = await this.findValidCustomerPrice(
-        context.customerId,
-        productId,
-        now,
-      );
+      const customerPrice = await lookup.customerPrice(context.customerId);
       if (customerPrice) {
         return this.toResolved(
           customerPrice.price,
@@ -73,7 +100,7 @@ export class PriceService {
 
     if (context.userType === UserType.CORPORATE) {
       for (const type of [PriceType.CORPORATE, PriceType.WHOLESALE]) {
-        const price = await this.findValidProductPrice(productId, type, now);
+        const price = await lookup.productPrice(type);
         if (price) {
           return this.toResolved(
             price.price,
@@ -87,22 +114,14 @@ export class PriceService {
       }
     }
 
-    const legacyCampaign = await this.findValidProductPrice(
-      productId,
-      PriceType.CAMPAIGN,
-      now,
-    );
+    const legacyCampaign = await lookup.productPrice(PriceType.CAMPAIGN);
 
     let campaignAmount: Prisma.Decimal | null = null;
     let campaignId: string | null = null;
     let campaignValidUntil: Date | null = null;
 
     if (retail) {
-      const moduleCampaign = await this.campaignsService.resolveCampaignPrice(
-        productId,
-        retail.price,
-        now,
-      );
+      const moduleCampaign = await lookup.campaignPrice(retail.price);
       if (moduleCampaign) {
         campaignAmount = moduleCampaign.amount;
         campaignId = moduleCampaign.campaignId;
@@ -173,11 +192,47 @@ export class PriceService {
     context: PriceResolutionContext = {},
   ): Promise<Map<string, ResolvedPriceDto | null>> {
     const result = new Map<string, ResolvedPriceDto | null>();
-    await Promise.all(
-      productIds.map(async (productId) => {
-        result.set(productId, await this.resolvePrice(productId, context));
-      }),
-    );
+    if (productIds.length === 0) return result;
+
+    const now = new Date();
+    const where = {
+      productId: { in: productIds },
+      active: true,
+      AND: [
+        { OR: [{ validFrom: null }, { validFrom: { lte: now } }] },
+        { OR: [{ validTo: null }, { validTo: { gte: now } }] },
+      ],
+    };
+    // Newest first, so the first match per product/type equals findFirst's pick.
+    const orderBy = { createdAt: 'desc' as const };
+    const [prices, customerPrices, campaignOffers] = await Promise.all([
+      this.prisma.productPrice.findMany({ where, orderBy }),
+      context.customerId
+        ? this.prisma.customerPrice.findMany({
+            where: { ...where, customerId: context.customerId },
+            orderBy,
+          })
+        : Promise.resolve([] as CustomerPrice[]),
+      this.campaignsService.loadActiveOffers(productIds, now),
+    ]);
+
+    for (const productId of productIds) {
+      const offers = campaignOffers.get(productId) ?? [];
+      result.set(
+        productId,
+        await this.resolveWith(
+          {
+            productPrice: (type) =>
+              prices.find((p) => p.productId === productId && p.type === type),
+            customerPrice: () =>
+              customerPrices.find((p) => p.productId === productId),
+            campaignPrice: (retail) =>
+              this.campaignsService.pickCampaignPrice(retail, offers),
+          },
+          context,
+        ),
+      );
+    }
     return result;
   }
 

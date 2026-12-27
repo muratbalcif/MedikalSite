@@ -1,3 +1,5 @@
+import { formatMoney } from "@/lib/money";
+
 export type CartSummary = {
   items: Array<{
     quantity: number;
@@ -16,5 +18,5 @@ export function cartItemCount(cart: CartSummary | null | undefined): number {
 
 export function formatCartTotal(cart: CartSummary | null | undefined): string | null {
   if (!cart?.summary?.total) return null;
-  return `${cart.summary.total} ${cart.summary.currency}`;
+  return formatMoney(cart.summary.total, cart.summary.currency);
 }

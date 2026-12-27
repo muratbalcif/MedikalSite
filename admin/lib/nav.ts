@@ -2,10 +2,56 @@ export type NavItem = {
   href: string;
   label: string;
   permission?: string | string[];
+  /** Consecutive items with the same group share a heading in the sidebar. */
+  group?: string;
 };
+
+const STOREFRONT = "Mağaza Yönetimi";
 
 export const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", label: "Dashboard" },
+  {
+    href: "/storefront/homepage",
+    label: "Ana Sayfa Yönetimi",
+    permission: "site.read",
+    group: STOREFRONT,
+  },
+  {
+    href: "/banners",
+    label: "Banner Yönetimi",
+    permission: "banner.read",
+    group: STOREFRONT,
+  },
+  {
+    href: "/campaigns",
+    label: "Kampanya Yönetimi",
+    permission: "campaign.read",
+    group: STOREFRONT,
+  },
+  {
+    href: "/storefront/showcases",
+    label: "Vitrin Yönetimi",
+    permission: "site.read",
+    group: STOREFRONT,
+  },
+  {
+    href: "/storefront/categories",
+    label: "Kategori Vitrini",
+    permission: "site.read",
+    group: STOREFRONT,
+  },
+  {
+    href: "/storefront/brands",
+    label: "Marka Vitrini",
+    permission: "site.read",
+    group: STOREFRONT,
+  },
+  {
+    href: "/storefront/seo",
+    label: "SEO ve İçerik Yönetimi",
+    permission: "site.read",
+    group: STOREFRONT,
+  },
   {
     href: "/catalog",
     label: "Katalog",
@@ -52,9 +98,7 @@ export const NAV_ITEMS: NavItem[] = [
     label: "Finans Raporları",
     permission: "accounting.read",
   },
-  { href: "/campaigns", label: "Kampanyalar", permission: "campaign.read" },
   { href: "/coupons", label: "Kuponlar", permission: "campaign.read" },
-  { href: "/banners", label: "Bannerlar", permission: "banner.read" },
   {
     href: "/notifications",
     label: "Bildirimler",

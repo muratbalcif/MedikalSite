@@ -23,6 +23,7 @@ import { JwtAccessGuard } from '../auth/guards/jwt-access.guard';
 import { AuthenticatedUser } from '../auth/types/authenticated-user.type';
 import { CampaignsService } from './campaigns.service';
 import {
+  AddCampaignCategoryDto,
   AddCampaignProductDto,
   CampaignProductResponseDto,
   CampaignResponseDto,
@@ -99,6 +100,19 @@ export class AdminCampaignsController {
     @Body() dto: AddCampaignProductDto,
   ): Promise<CampaignProductResponseDto> {
     return this.campaignsService.addProduct(id, dto);
+  }
+
+  @Post(':id/categories')
+  @Permissions('campaign.update')
+  @ApiOperation({
+    summary: 'Add all active products of a category to the campaign',
+  })
+  addCategory(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: AddCampaignCategoryDto,
+    @Req() request: Request & { user: AuthenticatedUser },
+  ): Promise<{ added: number }> {
+    return this.campaignsService.addCategory(id, dto, request.user.id);
   }
 
   @Patch(':id/products/:productId')

@@ -1,28 +1,40 @@
-import Image from "next/image";
 import Link from "next/link";
 import { AddToCartButton } from "@/components/product/add-to-cart-button";
 import { FavoriteButton } from "@/components/product/favorite-button";
 import { Badge } from "@/components/ui/badge";
 import { Price } from "@/components/ui/price";
+import { SafeImage } from "@/components/ui/safe-image";
 import { resolveProductImageSrc } from "@/lib/product-image";
 import type { ProductListItem } from "@/types/api";
 
-export function ProductCard({ product }: { product: ProductListItem }) {
+export function ProductCard({
+  product,
+  showPrice = true,
+  showAddToCart = true,
+  showFavorite = true,
+}: {
+  product: ProductListItem;
+  showPrice?: boolean;
+  showAddToCart?: boolean;
+  showFavorite?: boolean;
+}) {
+  // Rounded for display only; the percentage itself comes from the pricing API.
+  const discount = Math.round(Number(product.price?.discountPercentage ?? 0));
   const image = product.images.find((i) => i.isPrimary) ?? product.images[0];
   const inStock = Boolean(product.stock?.available);
   const imageSrc = resolveProductImageSrc(image?.url);
   return (
-    <article className="group flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-[0_8px_24px_rgba(15,23,42,0.04)] transition hover:-translate-y-0.5 hover:shadow-[0_12px_28px_rgba(15,23,42,0.08)]">
+    <article className="group relative flex h-full flex-col overflow-hidden rounded-xl border border-border bg-surface transition hover:border-primary/40 hover:shadow-[0_8px_24px_rgba(15,23,42,0.10)]">
       <Link
         href={`/products/${product.slug}`}
         className="relative block aspect-square bg-surface-secondary"
       >
         {image ? (
-          <Image
+          <SafeImage
             src={imageSrc}
             alt={image.alt ?? product.name}
             fill
-            sizes="(max-width:768px) 50vw, 25vw"
+            sizes="(max-width:768px) 50vw, (max-width:1024px) 33vw, 20vw"
             className="object-contain p-5 transition duration-300 group-hover:scale-[1.03]"
           />
         ) : (
@@ -30,14 +42,20 @@ export function ProductCard({ product }: { product: ProductListItem }) {
             Görsel yok
           </div>
         )}
-        {product.onCampaign ? (
-          <span className="absolute left-2 top-2">
-            <Badge tone="accent">Kampanya</Badge>
-          </span>
-        ) : null}
-        <FavoriteButton productId={product.id} productSlug={product.slug} />
+        <span className="absolute left-2 top-2 flex flex-col items-start gap-1">
+          {showPrice && discount > 0 ? (
+            <span className="rounded-full bg-badge-red px-2.5 py-0.5 text-xs font-bold text-white">
+              %{discount} indirim
+            </span>
+          ) : null}
+          {product.onCampaign ? <Badge tone="accent">Kampanya</Badge> : null}
+          {product.isNew ? <Badge tone="success">Yeni</Badge> : null}
+        </span>
       </Link>
-      <div className="flex flex-1 flex-col gap-2 p-4">
+      {showFavorite ? (
+        <FavoriteButton productId={product.id} productSlug={product.slug} />
+      ) : null}
+      <div className="flex flex-1 flex-col gap-1.5 p-3 md:p-4">
         <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
           {product.brand.name}
         </p>
@@ -47,7 +65,7 @@ export function ProductCard({ product }: { product: ProductListItem }) {
         >
           {product.name}
         </Link>
-        {product.price ? (
+        {!showPrice ? null : product.price ? (
           <Price
             amount={product.price.amount}
             currency={product.price.currency}
@@ -65,12 +83,14 @@ export function ProductCard({ product }: { product: ProductListItem }) {
         >
           {inStock ? `Stokta (${product.stock?.quantity})` : "Stokta yok"}
         </p>
-        <AddToCartButton
-          className="mt-auto pt-1"
-          productId={product.id}
-          productSlug={product.slug}
-          available={inStock}
-        />
+        {showAddToCart ? (
+          <AddToCartButton
+            className="mt-auto pt-1"
+            productId={product.id}
+            productSlug={product.slug}
+            available={inStock}
+          />
+        ) : null}
       </div>
     </article>
   );

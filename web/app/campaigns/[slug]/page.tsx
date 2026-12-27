@@ -2,12 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Price } from "@/components/ui/price";
+import { SafeImage } from "@/components/ui/safe-image";
 import { serverApiFetch } from "@/lib/api/server";
 import type { ProductListItem } from "@/types/api";
 
 type CampaignLanding = {
   id: string;
   name: string;
+  title: string | null;
+  imageUrl: string | null;
   slug: string;
   description: string | null;
   type: string;
@@ -46,11 +49,12 @@ export async function generateMetadata({
     return { title: "Kampanya bulunamadı" };
   }
   return {
-    title: campaign.name,
+    title: campaign.title || campaign.name,
     description: campaign.description ?? `${campaign.name} kampanyası`,
     alternates: { canonical: `/campaigns/${campaign.slug}` },
     openGraph: {
-      title: campaign.name,
+      title: campaign.title || campaign.name,
+      images: campaign.imageUrl ? [campaign.imageUrl] : undefined,
       description: campaign.description ?? undefined,
     },
   };
@@ -87,11 +91,23 @@ export default async function CampaignLandingPage({
   return (
     <div className="mx-auto max-w-6xl space-y-8 px-4 py-8">
       <header className="space-y-3">
+        {campaign.imageUrl ? (
+          <span className="relative block aspect-[16/6] overflow-hidden rounded-2xl bg-primary-soft">
+            <SafeImage
+              src={campaign.imageUrl}
+              alt=""
+              fill
+              priority
+              sizes="(max-width:1152px) 100vw, 1152px"
+              className="object-cover"
+            />
+          </span>
+        ) : null}
         <p className="text-xs uppercase tracking-[0.2em] text-slate-500">
           Kampanya
         </p>
         <h1 className="font-[family-name:var(--font-display)] text-4xl text-navy">
-          {campaign.name}
+          {campaign.title || campaign.name}
         </h1>
         {campaign.description ? (
           <p className="max-w-2xl text-slate-600">{campaign.description}</p>

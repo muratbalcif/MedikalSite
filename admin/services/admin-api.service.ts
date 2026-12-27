@@ -384,6 +384,7 @@ export const catalogService = {
         name: string;
         slug: string;
         image?: string | null;
+        icon?: string | null;
         active: boolean;
         parentId?: string | null;
         sortOrder?: number;
@@ -395,6 +396,7 @@ export const catalogService = {
     slug: string;
     parentId?: string;
     image?: string;
+    icon?: string;
     sortOrder?: number;
     active?: boolean;
   }) {
@@ -403,6 +405,7 @@ export const catalogService = {
       name: string;
       slug: string;
       image?: string | null;
+        icon?: string | null;
       active: boolean;
       parentId?: string | null;
       sortOrder?: number;
@@ -415,6 +418,7 @@ export const catalogService = {
       slug?: string;
       parentId?: string | null;
       image?: string | null;
+        icon?: string | null;
       sortOrder?: number;
       active?: boolean;
     },
@@ -424,6 +428,7 @@ export const catalogService = {
       name: string;
       slug: string;
       image?: string | null;
+        icon?: string | null;
       active: boolean;
       parentId?: string | null;
       sortOrder?: number;
@@ -440,6 +445,7 @@ export const catalogService = {
         id: string;
         name: string;
         slug: string;
+        logo?: string | null;
         active: boolean;
         description?: string | null;
         sortOrder?: number;
@@ -1045,34 +1051,27 @@ export const customersAdminService = {
   },
 };
 
+export type Campaign = {
+  id: string;
+  name: string;
+  slug: string;
+  title: string | null;
+  imageUrl: string | null;
+  linkUrl: string | null;
+  description: string | null;
+  type: string;
+  priority: number;
+  active: boolean;
+  startsAt: string;
+  endsAt: string;
+};
+
 export const campaignsService = {
   list() {
-    return apiRequest<
-      Array<{
-        id: string;
-        name: string;
-        slug: string;
-        description: string | null;
-        type: string;
-        priority: number;
-        active: boolean;
-        startsAt: string;
-        endsAt: string;
-      }>
-    >("/admin/campaigns");
+    return apiRequest<Campaign[]>("/admin/campaigns");
   },
   get(id: string) {
-    return apiRequest<{
-      id: string;
-      name: string;
-      slug: string;
-      description: string | null;
-      type: string;
-      priority: number;
-      active: boolean;
-      startsAt: string;
-      endsAt: string;
-    }>(`/admin/campaigns/${id}`);
+    return apiRequest<Campaign>(`/admin/campaigns/${id}`);
   },
   create(body: Record<string, unknown>) {
     return apiRequest("/admin/campaigns", { method: "POST", body });
@@ -1097,6 +1096,12 @@ export const campaignsService = {
   },
   addProduct(id: string, body: Record<string, unknown>) {
     return apiRequest(`/admin/campaigns/${id}/products`, {
+      method: "POST",
+      body,
+    });
+  },
+  addCategory(id: string, body: Record<string, unknown>) {
+    return apiRequest<{ added: number }>(`/admin/campaigns/${id}/categories`, {
       method: "POST",
       body,
     });
@@ -1137,8 +1142,11 @@ export const bannersService = {
     return apiRequest<
       Array<{
         id: string;
+        name: string | null;
         title: string;
         subtitle: string | null;
+        imageAlt: string | null;
+        buttonText: string | null;
         imageUrl: string;
         mobileImageUrl: string | null;
         linkType: string;

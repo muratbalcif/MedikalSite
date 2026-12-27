@@ -3,10 +3,18 @@ import path from "path";
 
 const r2 = process.env.NEXT_PUBLIC_R2_PUBLIC_URL;
 
-const securityHeaders = [
+/** Admin panel origin allowed to embed the draft preview; storefront pages stay unframeable. */
+const adminOrigin = new URL(
+  process.env.ADMIN_ORIGIN || "https://admin.anamurmedikalisitme.com",
+).origin;
+
+const securityHeaders = (frameAncestors: string) => [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  { key: "X-Frame-Options", value: "DENY" },
+  // X-Frame-Options cannot name an origin, so the preview relies on frame-ancestors.
+  ...(frameAncestors === "'none'"
+    ? [{ key: "X-Frame-Options", value: "DENY" }]
+    : []),
   {
     key: "Permissions-Policy",
     value: "camera=(), microphone=(), geolocation=()",
@@ -21,7 +29,7 @@ const securityHeaders = [
       "font-src 'self' data:",
       // Dev HMR + LAN access (external browser / phone on same Wi‑Fi)
       "connect-src 'self' https: http://localhost:* http://127.0.0.1:* http://192.168.*:* ws: wss: https://cloudflareinsights.com",
-      "frame-ancestors 'none'",
+      `frame-ancestors ${frameAncestors}`,
       "base-uri 'self'",
       "form-action 'self'",
     ].join("; "),
@@ -54,8 +62,16 @@ const nextConfig: NextConfig = {
     return [
       // Do not attach page CSP to Turbopack/static assets — can break CSS in some browsers
       {
-        source: "/((?!_next/static|_next/image|favicon.ico).*)",
-        headers: securityHeaders,
+        source: "/((?!_next/static|_next/image|favicon.ico|preview/).*)",
+        headers: securityHeaders("'none'"),
+      },
+      {
+        source: "/preview/:path*",
+        headers: [
+          ...securityHeaders(adminOrigin),
+          // The URL carries a short-lived token.
+          { key: "Referrer-Policy", value: "no-referrer" },
+        ],
       },
     ];
   },

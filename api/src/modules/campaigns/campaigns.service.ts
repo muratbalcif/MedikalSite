@@ -8,7 +8,9 @@ import { CampaignType, Prisma } from '@prisma/client';
 import { toMoneyString } from '../../common/utils/money.util';
 import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { categoryTreeWhere } from '../categories/category-tree.util';
 import {
+  AddCampaignCategoryDto,
   AddCampaignProductDto,
   CampaignProductResponseDto,
   CampaignResponseDto,
@@ -140,7 +142,10 @@ export class CampaignsService {
         data: {
           name: dto.name,
           slug: dto.slug,
+          title: dto.title,
           description: dto.description,
+          imageUrl: dto.imageUrl,
+          linkUrl: dto.linkUrl,
           type: dto.type,
           active: dto.active ?? true,
           priority: dto.priority ?? 0,
@@ -188,7 +193,10 @@ export class CampaignsService {
         data: {
           name: dto.name,
           slug: dto.slug,
+          title: dto.title,
           description: dto.description,
+          imageUrl: dto.imageUrl,
+          linkUrl: dto.linkUrl,
           type: dto.type,
           active: dto.active,
           priority: dto.priority,
@@ -294,6 +302,47 @@ export class CampaignsService {
     }
   }
 
+  /**
+   * Adds every active product of a category (and its subcategories) with the
+   * same offer. Products already in the campaign keep their existing offer.
+   */
+  async addCategory(
+    campaignId: string,
+    dto: AddCampaignCategoryDto,
+    adminUserId: string,
+  ): Promise<{ added: number }> {
+    const campaign = await this.getAdminById(campaignId);
+    this.assertProductFieldsForType(campaign.type, dto);
+    const category = await this.prisma.category.findUnique({
+      where: { id: dto.categoryId },
+    });
+    if (!category) {
+      throw new NotFoundException('Category not found');
+    }
+    const products = await this.prisma.product.findMany({
+      where: { active: true, category: categoryTreeWhere(category.slug) },
+      select: { id: true },
+    });
+    const result = await this.prisma.campaignProduct.createMany({
+      data: products.map((product) => ({
+        campaignId,
+        productId: product.id,
+        discountPercentage: dto.discountPercentage,
+        discountAmount: dto.discountAmount,
+        specialPrice: dto.specialPrice,
+      })),
+      skipDuplicates: true,
+    });
+    await this.audit.log({
+      adminUserId,
+      action: 'CAMPAIGN_UPDATED',
+      entityType: 'Campaign',
+      entityId: campaignId,
+      metadata: { categoryId: category.id, added: result.count },
+    });
+    return { added: result.count };
+  }
+
   async updateProduct(
     campaignId: string,
     productId: string,
@@ -327,7 +376,6 @@ export class CampaignsService {
           : dto.specialPrice,
     };
     this.assertProductFieldsForType(campaign.type, {
-      productId,
       discountPercentage: next.discountPercentage ?? undefined,
       discountAmount: next.discountAmount ?? undefined,
       specialPrice: next.specialPrice ?? undefined,
@@ -402,9 +450,18 @@ export class CampaignsService {
     retailBase: Prisma.Decimal,
     now = new Date(),
   ): Promise<{ amount: Prisma.Decimal; campaignId: string } | null> {
+    const offers = await this.loadActiveOffers([productId], now);
+    return this.pickCampaignPrice(retailBase, offers.get(productId) ?? []);
+  }
+
+  /** Active campaign offers for many products in one query. */
+  async loadActiveOffers(
+    productIds: string[],
+    now = new Date(),
+  ): Promise<Map<string, CampaignOfferInput[]>> {
     const rows = await this.prisma.campaignProduct.findMany({
       where: {
-        productId,
+        productId: { in: productIds },
         campaign: {
           active: true,
           startsAt: { lte: now },
@@ -418,20 +475,30 @@ export class CampaignsService {
       },
     });
 
-    const offers: CampaignOfferInput[] = rows.map((row) => ({
-      campaignId: row.campaign.id,
-      campaignType: row.campaign.type,
-      priority: row.campaign.priority,
-      discountPercentage: row.discountPercentage,
-      discountAmount: row.discountAmount,
-      specialPrice: row.specialPrice,
-    }));
-
-    const best = selectBestCampaignOffer(retailBase, offers);
-    if (!best) {
-      return null;
+    const byProduct = new Map<string, CampaignOfferInput[]>();
+    for (const row of rows) {
+      const offers = byProduct.get(row.productId) ?? [];
+      offers.push({
+        campaignId: row.campaign.id,
+        campaignType: row.campaign.type,
+        priority: row.campaign.priority,
+        discountPercentage: row.discountPercentage,
+        discountAmount: row.discountAmount,
+        specialPrice: row.specialPrice,
+      });
+      byProduct.set(row.productId, offers);
     }
-    return { amount: best.price, campaignId: best.offer.campaignId };
+    return byProduct;
+  }
+
+  pickCampaignPrice(
+    retailBase: Prisma.Decimal,
+    offers: CampaignOfferInput[],
+  ): { amount: Prisma.Decimal; campaignId: string } | null {
+    const best = selectBestCampaignOffer(retailBase, offers);
+    return best
+      ? { amount: best.price, campaignId: best.offer.campaignId }
+      : null;
   }
 
   private assertDateRange(
@@ -448,7 +515,6 @@ export class CampaignsService {
   private assertProductFieldsForType(
     type: CampaignType,
     dto: {
-      productId: string;
       discountPercentage?: string | null;
       discountAmount?: string | null;
       specialPrice?: string | null;
@@ -484,7 +550,10 @@ export class CampaignsService {
     id: string;
     name: string;
     slug: string;
+    title: string | null;
     description: string | null;
+    imageUrl: string | null;
+    linkUrl: string | null;
     type: CampaignType;
     active: boolean;
     priority: number;

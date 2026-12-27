@@ -178,6 +178,8 @@ model Category {
   name      String
   slug      String   @unique
   image     String?
+  /// Icon key from the storefront icon set (mega menu, category cards).
+  icon      String?
   sortOrder Int      @default(0)
   active    Boolean  @default(true)
   createdAt DateTime @default(now())
@@ -848,7 +850,12 @@ model Campaign {
   id          String       @id @default(uuid()) @db.Uuid
   name        String
   slug        String       @unique
+  /// Public headline; falls back to name.
+  title       String?
   description String?
+  imageUrl    String?
+  /// Optional override for the default /campaigns/:slug landing link.
+  linkUrl     String?
   type        CampaignType
   active      Boolean      @default(true)
   priority    Int          @default(0)
@@ -895,10 +902,14 @@ enum BannerLinkType {
 
 model Banner {
   id             String          @id @default(uuid()) @db.Uuid
+  /// Internal admin label; falls back to title.
+  name           String?
   title          String
   subtitle       String?
   imageUrl       String
   mobileImageUrl String?
+  imageAlt       String?
+  buttonText     String?
   linkType       BannerLinkType  @default(NONE)
   linkValue      String?
   sortOrder      Int             @default(0)
@@ -1601,3 +1612,74 @@ model PosReturnPayment {
   @@map("pos_return_payments")
 }
 
+// ---------------------------------------------------------------------------
+// Homepage CMS
+// ---------------------------------------------------------------------------
+
+enum HomepageRevisionStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+/// Working draft of the storefront homepage. Visitors only ever see activeRevision.
+model Homepage {
+  id               String   @id @default(uuid()) @db.Uuid
+  name             String
+  slug             String   @unique
+  /// Draft SEO fields (title, description, canonicalUrl, og*).
+  seo              Json     @default("{}")
+  /// Draft storefront chrome: announcement bar, contact and social links.
+  settings         Json     @default("{}")
+  activeRevisionId String?  @unique @db.Uuid
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  activeRevision HomepageRevision?  @relation("ActiveRevision", fields: [activeRevisionId], references: [id], onDelete: SetNull)
+  sections       HomepageSection[]
+  revisions      HomepageRevision[] @relation("HomepageRevisions")
+
+  @@map("homepages")
+}
+
+model HomepageSection {
+  id            String    @id @default(uuid()) @db.Uuid
+  homepageId    String    @db.Uuid
+  name          String
+  title         String?
+  subtitle      String?
+  /// Validated against the API section registry; text so new types need no migration.
+  type          String
+  config        Json      @default("{}")
+  sortOrder     Int       @default(0)
+  isActive      Boolean   @default(true)
+  showOnDesktop Boolean   @default(true)
+  showOnMobile  Boolean   @default(true)
+  startsAt      DateTime?
+  endsAt        DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  homepage Homepage @relation(fields: [homepageId], references: [id], onDelete: Cascade)
+
+  @@index([homepageId, sortOrder])
+  @@map("homepage_sections")
+}
+
+model HomepageRevision {
+  id          String                 @id @default(uuid()) @db.Uuid
+  homepageId  String                 @db.Uuid
+  version     Int
+  snapshot    Json
+  status      HomepageRevisionStatus
+  publishedAt DateTime?
+  publishedBy String?                @db.Uuid
+  createdAt   DateTime               @default(now())
+
+  homepage  Homepage  @relation("HomepageRevisions", fields: [homepageId], references: [id], onDelete: Cascade)
+  activeFor Homepage? @relation("ActiveRevision")
+
+  @@unique([homepageId, version])
+  @@index([homepageId, status])
+  @@map("homepage_revisions")
+}

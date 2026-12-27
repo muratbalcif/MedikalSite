@@ -131,6 +131,9 @@ export class ProductListItemDto {
     description: 'True when resolved price type is CAMPAIGN',
   })
   onCampaign?: boolean;
+
+  @ApiPropertyOptional({ description: 'True for the first 30 days' })
+  isNew?: boolean;
 }
 
 export class ProductDetailDto extends ProductListItemDto {

@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { clientApiFetch } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/base";
+import { useHydrated } from "@/lib/use-hydrated";
 import type { CartSummary } from "@/lib/cart";
 
 type Props = {
@@ -44,9 +45,11 @@ export function AddToCartButton({
     staleTime: 15_000,
   });
 
+  const hydrated = useHydrated();
   const inCartQty =
-    cartQuery.data?.items.find((item) => item.product?.id === productId)
-      ?.quantity ?? 0;
+    (hydrated ? cartQuery.data : null)?.items.find(
+      (item) => item.product?.id === productId,
+    )?.quantity ?? 0;
 
   async function addToCart() {
     if (!available) return;
@@ -95,7 +98,9 @@ export function AddToCartButton({
               ? `Sepete ekle · ${inCartQty}`
               : "Sepete ekle"}
       </Button>
-      {message ? <p className="mt-1 text-xs text-slate-600">{message}</p> : null}
+      {message ? (
+        <p className="mt-1 text-xs text-slate-600">{message}</p>
+      ) : null}
     </div>
   );
 }

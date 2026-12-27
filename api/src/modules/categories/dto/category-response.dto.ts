@@ -16,6 +16,9 @@ export class CategoryResponseDto {
   @ApiPropertyOptional({ nullable: true })
   image!: string | null;
 
+  @ApiPropertyOptional({ nullable: true })
+  icon!: string | null;
+
   @ApiProperty()
   sortOrder!: number;
 
@@ -38,6 +41,9 @@ export class CategoryTreeNodeDto {
 
   @ApiPropertyOptional({ nullable: true })
   image!: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  icon!: string | null;
 
   @ApiProperty()
   sortOrder!: number;

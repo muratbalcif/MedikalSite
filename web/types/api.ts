@@ -2,6 +2,7 @@ export type MoneyPrice = {
   amount: string;
   currency: string;
   type: string;
+  discountPercentage?: string;
 };
 
 export type ProductImage = {
@@ -26,6 +27,7 @@ export type ProductListItem = {
   compareAtPrice?: MoneyPrice | null;
   stock?: { available: boolean; quantity: number };
   onCampaign?: boolean;
+  isNew?: boolean;
 };
 
 export type ProductDetail = ProductListItem & {
@@ -51,6 +53,7 @@ export type CategoryNode = {
   name: string;
   slug: string;
   image?: string | null;
+  icon?: string | null;
   children?: CategoryNode[];
 };
 
@@ -69,6 +72,9 @@ export type CampaignSummary = {
   id: string;
   name: string;
   slug: string;
+  title: string | null;
+  imageUrl: string | null;
+  linkUrl: string | null;
   description: string | null;
   type: string;
   active: boolean;

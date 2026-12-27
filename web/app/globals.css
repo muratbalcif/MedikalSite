@@ -19,9 +19,9 @@
 
   /* Surfaces / Background — 30% */
   --white: #ffffff;
-  --background: #f6f8fa;
+  --background: #ffffff;
   --surface: #ffffff;
-  --surface-secondary: #eef3f6;
+  --surface-secondary: #f3f6f9;
 
   /* Borders */
   --border: #d5e0e7;
@@ -98,4 +98,56 @@ body {
 :focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
+}
+
+/* Homepage CMS: column counts come from the section config as --cm / --ct / --cd. */
+.cms-grid,
+.cms-rail {
+  --n: var(--cm, 2);
+  --gap: 0.75rem;
+  display: grid;
+  gap: var(--gap);
+}
+
+.cms-grid {
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+}
+
+.cms-rail {
+  grid-auto-flow: column;
+  grid-auto-columns: calc((100% - (var(--n) - 1) * var(--gap)) / var(--n));
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.cms-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.cms-rail > * {
+  scroll-snap-align: start;
+  min-width: 0;
+}
+
+@media (min-width: 768px) {
+  .cms-grid,
+  .cms-rail {
+    --n: var(--ct, 3);
+    --gap: 1rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .cms-grid,
+  .cms-rail {
+    --n: var(--cd, 5);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cms-rail {
+    scroll-behavior: smooth;
+  }
 }

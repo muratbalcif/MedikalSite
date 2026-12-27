@@ -4,12 +4,14 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { ResolvedPriceDto } from '../pricing/dto/pricing.dto';
 import { Prisma, UserType } from '@prisma/client';
 import {
   PaginatedResponseDto,
   buildPaginatedResponse,
 } from '../../common/dto/pagination.dto';
 import { AuditService } from '../audit/audit.service';
+import { categoryTreeWhere } from '../categories/category-tree.util';
 import { InventoryService } from '../inventory/inventory.service';
 import { PriceService } from '../pricing/pricing.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -49,6 +51,8 @@ const productDetailInclude = {
   compatibility: { orderBy: { manufacturer: 'asc' as const } },
 } satisfies Prisma.ProductInclude;
 
+const NEW_PRODUCT_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+
 type ProductListRecord = Prisma.ProductGetPayload<{
   include: typeof productListInclude;
 }>;
@@ -57,9 +61,70 @@ type ProductDetailRecord = Prisma.ProductGetPayload<{
   include: typeof productDetailInclude;
 }>;
 
+export const SHOWCASE_SOURCES = [
+  'NEWEST',
+  'FEATURED',
+  'POPULAR',
+  'BEST_SELLING',
+  'CAMPAIGN',
+  'DISCOUNTED',
+  'CATEGORY',
+  'BRAND',
+  'MANUAL',
+] as const;
+
+/** MANUAL keeps the source's own order (hand-picked order, best sellers first…). */
+export const SHOWCASE_SORTS = [
+  'MANUAL',
+  'NEWEST',
+  'PRICE_ASC',
+  'PRICE_DESC',
+  'NAME',
+] as const;
+
+export interface ShowcaseQuery {
+  source: (typeof SHOWCASE_SOURCES)[number];
+  sortBy: (typeof SHOWCASE_SORTS)[number];
+  limit: number;
+  productIds: string[];
+  categorySlug?: string;
+  brandSlug?: string;
+  campaignId?: string;
+}
+
+const SHOWCASE_SORT: Partial<Record<ShowcaseQuery['sortBy'], ProductSort>> = {
+  PRICE_ASC: ProductSort.PRICE_ASC,
+  PRICE_DESC: ProductSort.PRICE_DESC,
+  NAME: ProductSort.NAME,
+};
+
 export interface ProductViewerContext {
   customerId?: string;
   userType?: UserType;
+}
+
+/** The struck-through price next to `price`, or null when nothing is reduced. */
+export function compareAt(
+  price: ResolvedPriceDto | null,
+  retail: ResolvedPriceDto | null,
+): ResolvedPriceDto | null {
+  if (!price) return null;
+  // The public "retail" lookup returns the campaign price as well, so a campaign
+  // is compared with the price it was calculated from.
+  if (price.type === 'CAMPAIGN' && Number(price.discountAmount) > 0) {
+    return {
+      ...price,
+      type: 'RETAIL',
+      amount: price.basePrice,
+      finalPrice: price.basePrice,
+      discountAmount: '0.00',
+      discountPercentage: '0.00',
+      campaignId: null,
+    };
+  }
+  return retail && price.type !== 'RETAIL' && retail.amount !== price.amount
+    ? retail
+    : null;
 }
 
 @Injectable()
@@ -111,6 +176,7 @@ export class ProductsService {
       compareAtPrice: extras?.compareAtPrice ?? null,
       stock: this.inventoryService.toPublicStock(product.inventory),
       onCampaign: price?.type === 'CAMPAIGN',
+      isNew: Date.now() - product.createdAt.getTime() < NEW_PRODUCT_WINDOW_MS,
     };
   }
 
@@ -279,6 +345,103 @@ export class ProductsService {
     return result.items;
   }
 
+  /** Product list behind a homepage showcase section. */
+  async findShowcase(
+    query: ShowcaseQuery,
+    viewer: ProductViewerContext = {},
+  ): Promise<ProductListItemDto[]> {
+    const { source, limit, sortBy } = query;
+    if (!['MANUAL', 'POPULAR', 'CAMPAIGN', 'DISCOUNTED'].includes(source)) {
+      if (source === 'FEATURED') {
+        return this.sortShowcase(
+          await this.findFeatured(limit, viewer),
+          sortBy,
+        );
+      }
+      const result = await this.findMany(
+        {
+          page: 1,
+          limit,
+          active: true,
+          category: query.categorySlug,
+          brand: query.brandSlug,
+          sort:
+            source === 'BEST_SELLING'
+              ? ProductSort.BEST_SELLING
+              : (SHOWCASE_SORT[sortBy] ?? ProductSort.NEWEST),
+        },
+        viewer,
+      );
+      return result.items;
+    }
+
+    const now = new Date();
+    const inActiveCampaign: Prisma.ProductWhereInput = {
+      campaignProducts: {
+        some: {
+          campaignId: query.campaignId,
+          campaign: {
+            active: true,
+            startsAt: { lte: now },
+            endsAt: { gte: now },
+          },
+        },
+      },
+    };
+    const where: Prisma.ProductWhereInput = { active: true };
+    if (source === 'MANUAL') where.id = { in: query.productIds };
+    if (source === 'CAMPAIGN') Object.assign(where, inActiveCampaign);
+    if (source === 'DISCOUNTED') {
+      where.OR = [
+        inActiveCampaign,
+        { prices: { some: { type: 'CAMPAIGN', active: true } } },
+      ];
+    }
+
+    const products = await this.prisma.product.findMany({
+      where,
+      include: productListInclude,
+      orderBy:
+        source === 'POPULAR'
+          ? [{ favorites: { _count: 'desc' } }, { createdAt: 'desc' }]
+          : { createdAt: 'desc' },
+      // shortcut: price sorting considers the newest 100 matches, page in SQL if a campaign outgrows that.
+      take: source === 'POPULAR' ? limit : 100,
+    });
+    let items = await this.enrichList(products, viewer);
+    if (source === 'DISCOUNTED') {
+      items = items.filter((item) => Number(item.price?.discountAmount) > 0);
+    }
+    if (source === 'MANUAL') {
+      const order = new Map(query.productIds.map((id, index) => [id, index]));
+      items.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
+    }
+    return this.sortShowcase(items, sortBy).slice(0, limit);
+  }
+
+  private sortShowcase(
+    items: ProductListItemDto[],
+    sortBy: ShowcaseQuery['sortBy'],
+  ): ProductListItemDto[] {
+    switch (sortBy) {
+      case 'PRICE_ASC':
+        return items.sort((a, b) => this.priceValue(a) - this.priceValue(b));
+      case 'PRICE_DESC':
+        // Unpriced products resolve to Infinity; keep them last here too.
+        return items.sort(
+          (a, b) =>
+            Number(Boolean(b.price)) - Number(Boolean(a.price)) ||
+            this.priceValue(b) - this.priceValue(a),
+        );
+      case 'NAME':
+        return items.sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+      case 'NEWEST':
+        return items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      default:
+        return items;
+    }
+  }
+
   async findPublicByCategorySlug(
     categorySlug: string,
     query: PublicProductQueryDto,
@@ -323,13 +486,7 @@ export class ProductsService {
     }
     const price = await this.priceService.resolvePrice(product.id, viewer);
     const retail = await this.priceService.resolvePrice(product.id, {});
-    const compareAtPrice =
-      price &&
-      retail &&
-      price.type !== 'RETAIL' &&
-      retail.amount !== price.amount
-        ? retail
-        : null;
+    const compareAtPrice = compareAt(price, retail);
     return this.toDetail(product, { price, compareAtPrice });
   }
 
@@ -817,7 +974,7 @@ export class ProductsService {
     }
 
     if (query.category) {
-      where.category = { slug: query.category, active: true };
+      where.category = categoryTreeWhere(query.category);
     }
 
     if (query.brand) {
@@ -960,21 +1117,20 @@ export class ProductsService {
     viewer: ProductViewerContext,
   ): Promise<ProductListItemDto[]> {
     const ids = items.map((item) => item.id);
-    const [prices, retailPrices] = await Promise.all([
-      this.priceService.resolvePricesForProducts(ids, viewer),
-      this.priceService.resolvePricesForProducts(ids, {}),
-    ]);
+    const retailPrices = await this.priceService.resolvePricesForProducts(
+      ids,
+      {},
+    );
+    // Guests get the same answer twice, so only signed-in viewers need a second pass.
+    const prices =
+      viewer.customerId || viewer.userType
+        ? await this.priceService.resolvePricesForProducts(ids, viewer)
+        : retailPrices;
 
     return items.map((item) => {
       const price = prices.get(item.id) ?? null;
       const retail = retailPrices.get(item.id) ?? null;
-      const compareAtPrice =
-        price &&
-        retail &&
-        price.type !== 'RETAIL' &&
-        retail.amount !== price.amount
-          ? retail
-          : null;
+      const compareAtPrice = compareAt(price, retail);
       return this.toListItem(item, { price, compareAtPrice });
     });
   }

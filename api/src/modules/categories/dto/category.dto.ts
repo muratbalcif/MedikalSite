@@ -1,5 +1,6 @@
 import {
   IsBoolean,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -12,6 +13,7 @@ import {
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
+import { STOREFRONT_ICONS } from '../../../common/constants/storefront-icons';
 
 export class CreateCategoryDto {
   @ApiProperty({ example: 'Klima' })
@@ -44,6 +46,11 @@ export class CreateCategoryDto {
   @IsUrl({ require_protocol: true })
   @MaxLength(500)
   image?: string;
+
+  @ApiPropertyOptional({ enum: STOREFRONT_ICONS })
+  @IsOptional()
+  @IsIn(STOREFRONT_ICONS)
+  icon?: string;
 
   @ApiPropertyOptional({ default: 0 })
   @IsOptional()
@@ -88,6 +95,11 @@ export class UpdateCategoryDto {
   @IsUrl({ require_protocol: true })
   @MaxLength(500)
   image?: string | null;
+
+  @ApiPropertyOptional({ enum: STOREFRONT_ICONS })
+  @IsOptional()
+  @IsIn(STOREFRONT_ICONS)
+  icon?: string | null;
 
   @ApiPropertyOptional()
   @IsOptional()
