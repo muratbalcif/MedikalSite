@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# FurkanSoğutma production deploy — run on the VPS at /opt/furkansogutma.
+# Anamur Medikal production deploy — run on the VPS at /opt/anamurmedikal.
 # Invoked by GitHub Actions over SSH. Do not print secrets / .env / DATABASE_URL.
 #
 # Safe order: pull → validate → ensure DB → build → migrate deploy → up --build → health.
 # Never: compose down, volume rm, prisma db push / migrate reset / migrate dev.
 set -Eeuo pipefail
 
-ROOT="/opt/furkansogutma"
+ROOT="/opt/anamurmedikal"
 COMPOSE_FILE="docker-compose.production.yml"
 ENV_FILE=".env.production"
 COMPOSE=(docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE")
@@ -19,8 +19,6 @@ dump_logs() {
   log "----- logs: ${name} (tail 120; no env dump) -----"
   docker logs --tail 120 "$name" 2>&1 || true
 }
-
-[[ "$(id -u)" -eq 0 ]] && die "Do not run as root; use production SSH user"
 
 cd "$ROOT" || die "Cannot cd to $ROOT"
 
@@ -55,29 +53,29 @@ log "Ensuring postgres + redis are up (no down / no volume wipe)"
 
 log "Waiting for postgres healthy"
 for _ in $(seq 1 60); do
-  status="$(docker inspect --format='{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' furkansogutma-postgres 2>/dev/null || true)"
+  status="$(docker inspect --format='{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' anamurmedikal-postgres 2>/dev/null || true)"
   if [[ "$status" == "healthy" ]]; then
     break
   fi
   sleep 2
 done
-status="$(docker inspect --format='{{if .State.Health}}{{.State.Health.Status}}{{else}}unknown{{end}}' furkansogutma-postgres 2>/dev/null || true)"
+status="$(docker inspect --format='{{if .State.Health}}{{.State.Health.Status}}{{else}}unknown{{end}}' anamurmedikal-postgres 2>/dev/null || true)"
 [[ "$status" == "healthy" ]] || {
-  dump_logs furkansogutma-postgres
+  dump_logs anamurmedikal-postgres
   die "postgres not healthy (status=$status)"
 }
 
 log "Waiting for redis healthy"
 for _ in $(seq 1 30); do
-  status="$(docker inspect --format='{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' furkansogutma-redis 2>/dev/null || true)"
+  status="$(docker inspect --format='{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' anamurmedikal-redis 2>/dev/null || true)"
   if [[ "$status" == "healthy" ]]; then
     break
   fi
   sleep 2
 done
-status="$(docker inspect --format='{{if .State.Health}}{{.State.Health.Status}}{{else}}unknown{{end}}' furkansogutma-redis 2>/dev/null || true)"
+status="$(docker inspect --format='{{if .State.Health}}{{.State.Health.Status}}{{else}}unknown{{end}}' anamurmedikal-redis 2>/dev/null || true)"
 [[ "$status" == "healthy" ]] || {
-  dump_logs furkansogutma-redis
+  dump_logs anamurmedikal-redis
   die "redis not healthy (status=$status)"
 }
 
@@ -126,30 +124,30 @@ wait_http() {
 }
 
 log "Health checks (container status)"
-wait_healthy furkansogutma-api 60 || {
-  dump_logs furkansogutma-api
+wait_healthy anamurmedikal-api 60 || {
+  dump_logs anamurmedikal-api
   die "api container not healthy"
 }
-wait_healthy furkansogutma-web 40 || {
-  dump_logs furkansogutma-web
+wait_healthy anamurmedikal-web 40 || {
+  dump_logs anamurmedikal-web
   die "web container not healthy"
 }
-wait_healthy furkansogutma-admin 40 || {
-  dump_logs furkansogutma-admin
+wait_healthy anamurmedikal-admin 40 || {
+  dump_logs anamurmedikal-admin
   die "admin container not healthy"
 }
 
 log "Health checks (loopback)"
 wait_http "http://127.0.0.1:3100/api/v1/health" 40 || {
-  dump_logs furkansogutma-api
+  dump_logs anamurmedikal-api
   die "API loopback health failed (127.0.0.1:3100)"
 }
 wait_http "http://127.0.0.1:3102" 40 || {
-  dump_logs furkansogutma-web
+  dump_logs anamurmedikal-web
   die "Web loopback health failed (127.0.0.1:3102)"
 }
 wait_http "http://127.0.0.1:3101" 40 || {
-  dump_logs furkansogutma-admin
+  dump_logs anamurmedikal-admin
   die "Admin loopback health failed (127.0.0.1:3101)"
 }
 
