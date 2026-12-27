@@ -1,4 +1,4 @@
-# FurkanSoğutma production stack (isolated from Rotawide / local api/docker-compose.yml).
+# Anamur Medikal production stack (isolated from Rotawide / local api/docker-compose.yml).
 # Secrets live in root `.env.production` (never commit). See docs/production-docker.md.
 #
 #   cp .env.production.example .env.production
@@ -8,21 +8,21 @@
 # Host bindings are localhost-only. Put Caddy/Nginx in front of 127.0.0.1:3100/3101/3102.
 # Do not publish Postgres/Redis to the host.
 
-name: furkansogutma
+name: anamurmedikal
 
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: furkansogutma-postgres
+    container_name: anamurmedikal-postgres
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
       POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
     volumes:
-      - furkansogutma_postgres_data:/var/lib/postgresql/data
+      - anamurmedikal_postgres_data:/var/lib/postgresql/data
     networks:
-      - furkansogutma_internal
+      - anamurmedikal_internal
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 10s
@@ -32,7 +32,7 @@ services:
 
   redis:
     image: redis:7-alpine
-    container_name: furkansogutma-redis
+    container_name: anamurmedikal-redis
     restart: unless-stopped
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
@@ -41,9 +41,9 @@ services:
       - --requirepass
       - ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
     volumes:
-      - furkansogutma_redis_data:/data
+      - anamurmedikal_redis_data:/data
     networks:
-      - furkansogutma_internal
+      - anamurmedikal_internal
     healthcheck:
       test: ['CMD-SHELL', 'redis-cli -a "$$REDIS_PASSWORD" ping | grep -q PONG']
       interval: 10s
@@ -55,8 +55,8 @@ services:
     build:
       context: .
       dockerfile: api/Dockerfile
-    image: furkansogutma-api:latest
-    container_name: furkansogutma-api
+    image: anamurmedikal-api:latest
+    container_name: anamurmedikal-api
     restart: unless-stopped
     env_file:
       - ./.env.production
@@ -76,7 +76,7 @@ services:
       redis:
         condition: service_healthy
     networks:
-      - furkansogutma_internal
+      - anamurmedikal_internal
     healthcheck:
       test:
         [
@@ -98,8 +98,8 @@ services:
         NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:?NEXT_PUBLIC_API_BASE_URL is required}
         NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:?NEXT_PUBLIC_SITE_URL is required}
         NEXT_PUBLIC_R2_PUBLIC_URL: ${NEXT_PUBLIC_R2_PUBLIC_URL:-}
-    image: furkansogutma-web:latest
-    container_name: furkansogutma-web
+    image: anamurmedikal-web:latest
+    container_name: anamurmedikal-web
     restart: unless-stopped
     environment:
       NODE_ENV: production
@@ -115,7 +115,7 @@ services:
       api:
         condition: service_healthy
     networks:
-      - furkansogutma_internal
+      - anamurmedikal_internal
     healthcheck:
       test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:3002/api/health']
       interval: 30s
@@ -129,8 +129,8 @@ services:
       dockerfile: admin/Dockerfile
       args:
         NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:?NEXT_PUBLIC_API_BASE_URL is required}
-    image: furkansogutma-admin:latest
-    container_name: furkansogutma-admin
+    image: anamurmedikal-admin:latest
+    container_name: anamurmedikal-admin
     restart: unless-stopped
     environment:
       NODE_ENV: production
@@ -141,7 +141,7 @@ services:
     ports:
       - '127.0.0.1:3101:3001'
     networks:
-      - furkansogutma_internal
+      - anamurmedikal_internal
     healthcheck:
       test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:3001/']
       interval: 30s
@@ -150,12 +150,12 @@ services:
       start_period: 20s
 
 networks:
-  furkansogutma_internal:
-    name: furkansogutma_internal
+  anamurmedikal_internal:
+    name: anamurmedikal_internal
     driver: bridge
 
 volumes:
-  furkansogutma_postgres_data:
-    name: furkansogutma_postgres_data
-  furkansogutma_redis_data:
-    name: furkansogutma_redis_data
+  anamurmedikal_postgres_data:
+    name: anamurmedikal_postgres_data
+  anamurmedikal_redis_data:
+    name: anamurmedikal_redis_data
