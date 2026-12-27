@@ -140,6 +140,9 @@ services:
       - '3001'
     ports:
       - '127.0.0.1:3101:3001'
+    volumes:
+      # Windows POS installer is uploaded by the POS release workflow.
+      - ./downloads:/app/admin/public/downloads:ro
     networks:
       - anamurmedikal_internal
     healthcheck:
