@@ -1599,7 +1599,38 @@ export const salesService = {
   },
 };
 
+export type TemporaryPasswordResult = {
+  user: AdminRbacUser;
+  temporaryPassword: string;
+};
+
+export const accountService = {
+  changePassword(currentPassword: string, newPassword: string) {
+    return apiRequest<{ success: true }>("/auth/change-password", {
+      method: "POST",
+      body: { currentPassword, newPassword },
+    });
+  },
+};
+
 export const rbacService = {
+  createUser(body: {
+    email: string;
+    firstName: string;
+    lastName: string;
+    roleCode: string;
+  }) {
+    return apiRequest<TemporaryPasswordResult>("/admin/rbac/users", {
+      method: "POST",
+      body,
+    });
+  },
+  resetPassword(userId: string) {
+    return apiRequest<TemporaryPasswordResult>(
+      `/admin/rbac/users/${userId}/reset-password`,
+      { method: "POST" },
+    );
+  },
   listRoles() {
     return apiRequest<AdminRoleItem[]>("/admin/rbac/roles");
   },
