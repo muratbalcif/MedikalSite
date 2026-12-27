@@ -266,7 +266,7 @@ export function PosPage({
     <div className="flex h-full flex-col bg-[var(--bg)]">
       <header className="flex items-center justify-between border-b border-[var(--border)] bg-[var(--primary)] px-5 py-3 text-white">
         <div>
-          <p className="text-lg font-bold tracking-tight">FURKAN SOĞUTMA POS</p>
+          <p className="text-lg font-bold tracking-tight">ANAMUR MEDİKAL POS</p>
           <p className="text-sm text-[#f0f5f8]">
             Kasa: {registerLabel ?? "—"} · {user.firstName} {user.lastName}
           </p>
