@@ -67,7 +67,7 @@ object AppRoutes {
 }
 
 object DeepLinks {
-    const val SCHEME = "furkansogutma"
+    const val SCHEME = "anamurmedikal"
     fun product(slug: String) = "$SCHEME://product/$slug"
     fun category(slug: String) = "$SCHEME://category/$slug"
     fun order(id: String) = "$SCHEME://order/$id"
