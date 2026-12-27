@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ModulePage } from "@/components/auth/module-page";
 import { usePermissions } from "@/hooks/use-permissions";
+import { SelectField } from "@/components/storefront/section-fields";
+import { ICON_OPTIONS } from "@/lib/homepage-sections";
 import { ApiError } from "@/lib/api-client";
 import { catalogService } from "@/services/admin-api.service";
 import { uploadResizedImage } from "@/lib/r2-image-upload";
@@ -13,6 +15,7 @@ type CategoryRow = {
   name: string;
   slug: string;
   image?: string | null;
+  icon?: string | null;
   active: boolean;
   parentId?: string | null;
   sortOrder?: number;
@@ -23,6 +26,7 @@ const EMPTY_FORM = {
   slug: "",
   parentId: "",
   image: "",
+  icon: "",
   sortOrder: "0",
   active: true,
 };
@@ -88,6 +92,7 @@ export default function CategoriesPage() {
       slug: row.slug,
       parentId: row.parentId ?? "",
       image: row.image ?? "",
+      icon: row.icon ?? "",
       sortOrder: String(row.sortOrder ?? 0),
       active: row.active,
     });
@@ -106,6 +111,7 @@ export default function CategoriesPage() {
         slug: form.slug.trim(),
         parentId: form.parentId.trim() || undefined,
         image: form.image.trim() || undefined,
+        icon: form.icon || undefined,
         sortOrder: Number(form.sortOrder) || 0,
         active: form.active,
       };
@@ -114,6 +120,7 @@ export default function CategoriesPage() {
           ...body,
           parentId: form.parentId.trim() ? form.parentId.trim() : null,
           image: form.image.trim() || null,
+          icon: form.icon || null,
         });
       }
       return catalogService.createCategory(body);
@@ -286,6 +293,12 @@ export default function CategoriesPage() {
               onChange={(e) =>
                 setForm((f) => ({ ...f, sortOrder: e.target.value }))
               }
+            />
+            <SelectField
+              label="İkon (menüde ve görselsiz kartlarda)"
+              value={form.icon}
+              options={ICON_OPTIONS}
+              onChange={(icon) => setForm((f) => ({ ...f, icon }))}
             />
             <label className="flex items-center gap-2 text-sm sm:col-span-2">
               <input

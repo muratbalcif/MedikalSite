@@ -10,6 +10,8 @@ const SLUGS = [
   { slug: "kvkk", label: "KVKK" },
   { slug: "privacy", label: "Gizlilik" },
   { slug: "terms", label: "Kullanım koşulları" },
+  { slug: "distance-sales", label: "Mesafeli satış sözleşmesi" },
+  { slug: "returns", label: "İade ve değişim" },
 ] as const;
 
 type Slug = (typeof SLUGS)[number]["slug"];
@@ -64,8 +66,9 @@ export default function LegalAdminPage() {
             Yasal metinler
           </h2>
           <p className="text-sm text-slate-500">
-            Web ve mobil uygulamada yayınlanan KVKK, gizlilik ve kullanım
-            koşulları. Değişiklikler API üzerinden anında yansır.
+            Web ve mobil uygulamada yayınlanan yasal metinler. Değişiklikler API üzerinden anında yansır.
+            Mesafeli satış ve iade metinleri, siz kaydettikten sonra mağazanın
+            alt kısmında listelenir.
           </p>
         </div>
 

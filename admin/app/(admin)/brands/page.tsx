@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ModulePage } from "@/components/auth/module-page";
 import { usePermissions } from "@/hooks/use-permissions";
+import { ImageField } from "@/components/storefront/image-field";
 import { ApiError } from "@/lib/api-client";
 import { catalogService } from "@/services/admin-api.service";
 
@@ -11,6 +12,7 @@ type BrandRow = {
   id: string;
   name: string;
   slug: string;
+  logo?: string | null;
   active: boolean;
   description?: string | null;
   sortOrder?: number;
@@ -19,6 +21,7 @@ type BrandRow = {
 const EMPTY_FORM = {
   name: "",
   slug: "",
+  logo: "",
   description: "",
   sortOrder: "0",
   active: true,
@@ -81,6 +84,7 @@ export default function BrandsPage() {
     setForm({
       name: row.name,
       slug: row.slug,
+      logo: row.logo ?? "",
       description: row.description ?? "",
       sortOrder: String(row.sortOrder ?? 0),
       active: row.active,
@@ -98,12 +102,16 @@ export default function BrandsPage() {
       const body = {
         name: form.name.trim(),
         slug: form.slug.trim(),
+        logo: form.logo || undefined,
         description: form.description.trim() || undefined,
         sortOrder: Number(form.sortOrder) || 0,
         active: form.active,
       };
       if (editingId) {
-        return catalogService.updateBrand(editingId, body);
+        return catalogService.updateBrand(editingId, {
+          ...body,
+          logo: form.logo || null,
+        });
       }
       return catalogService.createBrand(body);
     },
@@ -187,6 +195,14 @@ export default function BrandsPage() {
                 setForm((f) => ({ ...f, slug: e.target.value }));
               }}
             />
+            <div className="sm:col-span-2">
+              <ImageField
+                label="Logo"
+                folder="brands"
+                value={form.logo}
+                onChange={(logo) => setForm((f) => ({ ...f, logo }))}
+              />
+            </div>
             <input
               className="rounded border px-3 py-2 text-sm sm:col-span-2"
               placeholder="Açıklama"

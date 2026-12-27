@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Fragment } from "react";
 import clsx from "clsx";
 import { usePermissions } from "@/hooks/use-permissions";
 import { NAV_ITEMS } from "@/lib/nav";
@@ -26,25 +27,34 @@ export function Sidebar() {
         </h1>
       </div>
       <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-4">
-        {items.map((item) => {
+        {items.map((item, index) => {
+          const previous = items[index - 1]?.group;
           const active =
             item.href === "/pos"
               ? pathname === "/pos"
-              : pathname === item.href ||
-                pathname.startsWith(`${item.href}/`);
+              : pathname === item.href || pathname.startsWith(`${item.href}/`);
           return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={clsx(
-                "block rounded-md px-3 py-2 text-sm transition-colors",
-                active
-                  ? "bg-[#f0f5f8]0/20 text-white"
-                  : "text-slate-300 hover:bg-white/5 hover:text-white",
-              )}
-            >
-              {item.label}
-            </Link>
+            <Fragment key={item.href}>
+              {item.group && item.group !== previous ? (
+                <p className="px-3 pb-1 pt-4 text-xs font-semibold uppercase tracking-wide text-[#d9e8ef]/70">
+                  {item.group}
+                </p>
+              ) : null}
+              {!item.group && previous ? (
+                <hr className="!my-3 border-white/10" />
+              ) : null}
+              <Link
+                href={item.href}
+                className={clsx(
+                  "block rounded-md px-3 py-2 text-sm transition-colors",
+                  active
+                    ? "bg-white/15 text-white"
+                    : "text-slate-300 hover:bg-white/5 hover:text-white",
+                )}
+              >
+                {item.label}
+              </Link>
+            </Fragment>
           );
         })}
       </nav>
