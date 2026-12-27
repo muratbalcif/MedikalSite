@@ -10,14 +10,14 @@ Root cause of `Can't reach database server at localhost:5434`:
 2. E2E `setup-e2e.ts` previously defaulted to `5432` and did not discover the compose published port.
 3. The running container role password did not match `api/.env` `POSTGRES_PASSWORD` (volume was initialized earlier with a different local password). Host TCP auth therefore failed even when the daemon was up.
 
-Remediation: discover compose published ports in `api/test/setup-e2e.ts`, target `furkansogutma_test`, align the Docker role password with local `.env` (value not recorded here), and keep CI `DATABASE_URL` as the source of the GHA `5434` mapping.
+Remediation: discover compose published ports in `api/test/setup-e2e.ts`, target `anamurmedikal_test`, align the Docker role password with local `.env` (value not recorded here), and keep CI `DATABASE_URL` as the source of the GHA `5434` mapping.
 
 ## 1. Fixed Issues
 
 | Area | Fix |
 |------|-----|
-| API E2E DB | `setup-e2e.ts` uses exported `DATABASE_URL` (CI), else compose `docker compose port`, else `POSTGRES_PORT`. Dedicated DB `furkansogutma_test`. |
-| Compose init | `api/docker/postgres-init/01-test-db.sql` creates `furkansogutma_test` on first volume init. Healthcheck uses `$$POSTGRES_USER` / `$$POSTGRES_DB`. |
+| API E2E DB | `setup-e2e.ts` uses exported `DATABASE_URL` (CI), else compose `docker compose port`, else `POSTGRES_PORT`. Dedicated DB `anamurmedikal_test`. |
+| Compose init | `api/docker/postgres-init/01-test-db.sql` creates `anamurmedikal_test` on first volume init. Healthcheck uses `$$POSTGRES_USER` / `$$POSTGRES_DB`. |
 | Security E2E | Refresh `429`; valid JPEG presign (`201` or `503` if R2 unset). Existing IDOR / payment / idempotency / CSV / ready-vs-live kept. |
 | Admin E2E | Login → dashboard → customers (unique seeded email) → products → orders → bank transfers → accounting. |
 | Admin RBAC | PRODUCT_MANAGER denied finance (API 403 + UI). ACCOUNTING GET + `POST /admin/accounting/manual` `201`. SUPER_ADMIN modules. |
@@ -44,7 +44,7 @@ Remediation: discover compose published ports in `api/test/setup-e2e.ts`, target
 docker compose -f api/docker-compose.yml ps
   postgres healthy, host port 5434
   redis healthy, host port 6379
-npx prisma migrate deploy   (furkansogutma_test @ 127.0.0.1:5434) → 14 migrations, none pending
+npx prisma migrate deploy   (anamurmedikal_test @ 127.0.0.1:5434) → 14 migrations, none pending
 npx prisma db seed          → SUPER_ADMIN / PRODUCT_MANAGER / ACCOUNTING + catalog
 
 # API
@@ -62,7 +62,7 @@ curl /api/v1/health/live     → 200
 curl /api/v1/health/ready    → 200 {checks:{database:up, redis:up}} + X-Request-Id
 
 # Backup / restore / ledger
-BACKUP_PASSPHRASE=<ephemeral> BACKUP_DIR=/tmp/furkansogutma-backup-verify bash scripts/backup.sh
+BACKUP_PASSPHRASE=<ephemeral> BACKUP_DIR=/tmp/anamurmedikal-backup-verify bash scripts/backup.sh
   → OK size=33984, header=Salted__, mode=0600
 BACKUP_PASSPHRASE="" bash scripts/backup.sh → exit 1
 bash scripts/restore-test.sh <enc file>
