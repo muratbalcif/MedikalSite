@@ -94,6 +94,7 @@ Postgres and Redis are internal-only (`anamurmedikal_internal`).
 
 - `DATABASE_URL` / `REDIS_URL` are overridden by compose to `postgres` / `redis` service hostnames.
 - Web/Admin `NEXT_PUBLIC_*` values are build-time args (rebuild images after changing them).
+- Homepage preview needs two of them to match the live hosts: `ADMIN_ORIGIN` (web) and `NEXT_PUBLIC_SITE_URL` (admin). See [homepage-cms.md](homepage-cms.md).
 - Web runtime `INTERNAL_API_BASE_URL` (default `http://api:3000/api/v1`) is used for SSR/BFF on the Docker network.
 - Web healthcheck hits `/api/health` (not `/`).
 - R2: set vars in `.env.production`; smoke via `scripts/test-r2-storage.sh` (never commit secrets).
