@@ -13,7 +13,7 @@ Anamur Acil Medikal Android uygulaması; NestJS API’yi (`/api/v1`) kullanır.
 
 ## Package
 
-`Android application ID (retained for existing install compatibility)`
+Android application ID is retained in Gradle to preserve compatibility with existing installations.
 
 ## Requirements
 
@@ -27,7 +27,7 @@ Anamur Acil Medikal Android uygulaması; NestJS API’yi (`/api/v1`) kullanır.
 ```text
 mobile/
 └── app/                 # Single Gradle module
-    └── src/main/java/com/furkansogutma/app/
+    └── src/main/java/<application-package>/
         ├── core/          # common, designsystem, network, navigation, datastore, notification
         ├── feature/       # vertical slices: presentation / domain / data
         │   ├── auth/, home/, product/, category/, search/, cart/
@@ -47,7 +47,7 @@ Flavors: `dev`, `staging`, `production`
 
 ```properties
 API_BASE_URL_DEV=http://10.0.2.2:3000/api/v1
-API_BASE_URL_STAGING=https://staging-api.anamurmedikalisitme.com/api/v1
+API_BASE_URL_STAGING=https://api.anamurmedikalisitme.com/api/v1
 API_BASE_URL_PRODUCTION=https://api.anamurmedikalisitme.com/api/v1
 ```
 
@@ -56,7 +56,7 @@ Defaults:
 | Flavor | Default API base |
 |--------|------------------|
 | dev | `http://10.0.2.2:3000/api/v1` (emulator → host) |
-| staging | `https://staging-api.anamurmedikalisitme.com/api/v1` |
+| staging | `https://api.anamurmedikalisitme.com/api/v1` |
 | production | `https://api.anamurmedikalisitme.com/api/v1` |
 
 Do **not** commit secrets or `google-services.json`.
@@ -88,7 +88,7 @@ bash scripts/android-release-aab.sh
 ```
 
 Production API default: `https://api.anamurmedikalisitme.com/api/v1`  
-Package: `Android application ID (retained for existing install compatibility)` · version `1.0.0` (`versionCode` 1)
+Android application ID is retained for compatibility with existing installations · version `1.0.0` (`versionCode` 2)
 
 ## Tests
 
