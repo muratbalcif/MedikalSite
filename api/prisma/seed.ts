@@ -369,7 +369,7 @@ async function seedProduct(input: MedicalProductSeed): Promise<void> {
       sku: input.sku,
       name: input.name,
       slug: input.slug,
-      description: input.description,
+      description: `Örnek katalog kaydıdır. ${input.description}`,
       brandId: brand.id,
       categoryId: category.id,
       vatRate: new Prisma.Decimal(input.vatRate),
@@ -652,7 +652,7 @@ async function seedMedicalProducts(): Promise<void> {
     },
     {
       sku: 'AM-ORT-CRU-ADJ',
-      slug: 'genel-medikal-ayarlanabilir-koltuk-degisnegi',
+      slug: 'genel-medikal-ayarlanabilir-koltuk-degnegi',
       name: 'Ayarlanabilir Koltuk Değneği',
       description: 'Yürüme desteği için ayarlanabilir koltuk değneği. Boy aralığı ve taşıma kapasitesi gerçek modelle teyit edilmelidir.',
       brandSlug: 'comfort-plus',
@@ -670,7 +670,7 @@ async function seedMedicalProducts(): Promise<void> {
     },
     {
       sku: 'AM-ORT-WALKER',
-      slug: 'comfort-plus-tekerlekli-yuruteç',
+      slug: 'comfort-plus-tekerlekli-yurutec',
       name: 'Tekerlekli Yürüteç',
       description: 'Hareket desteği için tekerlekli yürüteç. Fren, oturma alanı ve taşıma kapasitesi model bazında teyit edilmelidir.',
       brandSlug: 'comfort-plus',
