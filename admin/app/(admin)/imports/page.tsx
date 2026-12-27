@@ -8,6 +8,12 @@ import { importsService } from "@/services/admin-api.service";
 
 const IMPORT_CARDS = [
   {
+    href: "/imports/external",
+    title: "Kaynak Katalogdan Aktarım",
+    sampleHref: "/samples/ornek-kaynak-katalog.csv",
+    sampleLabel: "Örnek CSV",
+  },
+  {
     href: "/imports/products",
     title: "Toplu Ürün Aktarımı",
     sampleHref: "/samples/ornek-urun-aktarimi.xlsx",
@@ -46,7 +52,7 @@ export default function ImportsHubPage() {
           </p>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {IMPORT_CARDS.map((card) => (
             <div
               key={card.href}

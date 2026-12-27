@@ -252,6 +252,7 @@ model Product {
   posSaleItems    PosSaleItem[]
   posReturnItems  PosReturnItem[]
   campaignProducts CampaignProduct[]
+  externalImports ExternalProductImport[]
 
   @@index([sku])
   @@index([barcode])
@@ -1682,4 +1683,46 @@ model HomepageRevision {
   @@unique([homepageId, version])
   @@index([homepageId, status])
   @@map("homepage_revisions")
+}
+
+enum ExternalProductImportStatus {
+  PENDING
+  IMPORTED
+  DUPLICATE
+  FAILED
+}
+
+/// Candidate product from an outside catalog file. Never sold directly: importing
+/// creates an inactive product without price or stock.
+model ExternalProductImport {
+  id                String                      @id @default(uuid()) @db.Uuid
+  source            String
+  /// Identity inside the source: normalized URL, else source product id, SKU or barcode.
+  sourceKey         String
+  sourceUrl         String?
+  sourceProductId   String?
+  name              String
+  brand             String?
+  /// Path in the source, e.g. "Sarf Malzemeler > Eldivenler".
+  category          String?
+  sku               String?
+  barcode           String?
+  vatRate           Decimal?                    @db.Decimal(5, 2)
+  /// Price seen at the source. Reference only, never copied to ProductPrice.
+  referencePrice    Decimal?                    @db.Decimal(12, 2)
+  rawData           Json
+  importStatus      ExternalProductImportStatus @default(PENDING)
+  statusReason      String?
+  importedProductId String?                     @db.Uuid
+  importedAt        DateTime?
+  approvedAt        DateTime?
+  createdAt         DateTime                    @default(now())
+  updatedAt         DateTime                    @updatedAt
+
+  importedProduct Product? @relation(fields: [importedProductId], references: [id], onDelete: SetNull)
+
+  @@unique([source, sourceKey])
+  @@index([importStatus, createdAt])
+  @@index([importedProductId])
+  @@map("external_product_imports")
 }

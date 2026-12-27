@@ -23,6 +23,7 @@
     "prisma:migrate:deploy": "prisma migrate deploy",
     "prisma:studio": "prisma studio",
     "prisma:seed": "prisma db seed",
+    "catalog:import": "ts-node src/cli/catalog-import.ts",
     "postinstall": "prisma generate",
     "docker:up": "docker compose up -d",
     "docker:down": "docker compose down",
