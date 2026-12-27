@@ -18,7 +18,7 @@ permissions:
   contents: write
 
 env:
-  VITE_API_BASE_URL: https://api.furkansogutma.net/api/v1
+  VITE_API_BASE_URL: https://api.anamurmedikalisitme.com/api/v1
   POS_DIR: pos
 
 jobs:
@@ -76,7 +76,7 @@ jobs:
             echo "ERROR: localhost:3000 found in production frontend bundle"
             exit 1
           fi
-          if ! grep -R "api.furkansogutma.net" dist >/dev/null; then
+          if ! grep -R "api.anamurmedikalisitme.com" dist >/dev/null; then
             echo "ERROR: production API host missing from frontend bundle"
             exit 1
           fi
@@ -123,12 +123,12 @@ jobs:
           mkdir -p ../out/windows
           cp -f "${NSIS_FILES[@]}" ../out/windows/
           # Stable filename for Admin /pos/download deep link
-          cp -f "${NSIS_FILES[0]}" ../out/windows/FurkanSogutma-POS-Setup.exe
+          cp -f "${NSIS_FILES[0]}" ../out/windows/AnamurMedikal-POS-Setup.exe
           if [[ "${#MSI_FILES[@]}" -gt 0 ]]; then
             cp -f "${MSI_FILES[@]}" ../out/windows/
           fi
           {
-            echo "product=FurkanSoğutma POS"
+            echo "product=Anamur Medikal POS"
             echo "version=$(node -p "require('./package.json').version")"
             echo "target=x86_64-pc-windows-msvc"
             echo "installer=nsis"
@@ -142,7 +142,7 @@ jobs:
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: furkansogutma-pos-windows
+          name: anamurmedikal-pos-windows
           path: out/windows/
           if-no-files-found: error
           retention-days: 30
@@ -152,23 +152,23 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
-          name: FurkanSoğutma POS ${{ github.ref_name }}
+          name: Anamur Medikal POS ${{ github.ref_name }}
           draft: false
           prerelease: false
           generate_release_notes: true
           body: |
-            ## FurkanSoğutma POS ${{ github.ref_name }}
+            ## Anamur Medikal POS ${{ github.ref_name }}
 
             Windows desktop installer (Tauri 2, **unsigned**).
 
             - **Target:** `x86_64-pc-windows-msvc`
             - **Installer:** NSIS (`.exe`); MSI included when produced
-            - **API:** `https://api.furkansogutma.net/api/v1`
+            - **API:** `https://api.anamurmedikalisitme.com/api/v1`
             - **Signing:** none (OV/EV code signing planned later)
             - **Auto-update:** not enabled in this phase
 
-            Browser POS: https://admin.furkansogutma.net/pos  
-            Windows indir: https://admin.furkansogutma.net/pos/download
+            Browser POS: https://admin.anamurmedikalisitme.com/pos  
+            Windows indir: https://admin.anamurmedikalisitme.com/pos/download
           files: |
             out/windows/*
         env:
