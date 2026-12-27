@@ -44,8 +44,8 @@ const nextConfig: NextConfig = {
         : []),
       { protocol: "http", hostname: "localhost" },
       // Seed / local placeholder CDN used in catalog fixtures
-      { protocol: "https", hostname: "cdn.furkansogutma.local" },
-      { protocol: "http", hostname: "cdn.furkansogutma.local" },
+      { protocol: "https", hostname: "cdn.anamurmedikal.local" },
+      { protocol: "http", hostname: "cdn.anamurmedikal.local" },
       { protocol: "https", hostname: "**.r2.dev" },
       { protocol: "https", hostname: "**.cloudflarestorage.com" },
     ],
