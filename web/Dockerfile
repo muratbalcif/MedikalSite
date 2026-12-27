@@ -14,6 +14,7 @@ COPY package.json package-lock.json ./
 COPY web/package.json ./web/
 COPY admin/package.json ./admin/
 COPY api/package.json ./api/
+COPY pos/package.json ./pos/
 RUN npm ci -w furkansogutma-web --include-workspace-root=false
 
 FROM node:22-alpine AS build
@@ -21,6 +22,10 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/web/node_modules ./web/node_modules
 COPY package.json package-lock.json ./
+COPY web/package.json ./web/
+COPY admin/package.json ./admin/
+COPY api/package.json ./api/
+COPY pos/package.json ./pos/
 COPY web ./web
 
 ARG NEXT_PUBLIC_API_BASE_URL
