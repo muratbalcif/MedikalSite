@@ -4,10 +4,17 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.hilt)
     alias(libs.plugins.ksp)
-    alias(libs.plugins.google.services)
+    alias(libs.plugins.google.services) apply false
 }
 
 import java.util.Properties
+
+// Firebase Messaging is used by the app, but the Firebase project file is
+// intentionally not committed. Apply the Google Services plugin only when a
+// developer/CI environment provides its own google-services.json.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
 
 val localProperties = Properties().apply {
     val file = rootProject.file("local.properties")
