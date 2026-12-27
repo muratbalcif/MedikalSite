@@ -1,4 +1,5 @@
 import { catalogService } from "@/services/admin-api.service";
+import { r2ErrorCode, r2UploadMessage } from "@/lib/r2-upload-error";
 import {
   API_MAX_UPLOAD_BYTES,
   optimizeImageForUpload,
@@ -50,7 +51,14 @@ export async function uploadResizedImage(params: {
     body: file,
   });
   if (!put.ok) {
-    throw new Error(`R2 upload failed (${put.status})`);
+    const code = r2ErrorCode(await put.text().catch(() => ""));
+    // Only the code: the body and the URL can carry signature details.
+    console.error("R2 upload failed", {
+      status: put.status,
+      code,
+      objectKey: presign.objectKey,
+    });
+    throw new Error(r2UploadMessage(put.status, code));
   }
 
   return {

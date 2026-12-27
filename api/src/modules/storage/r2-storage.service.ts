@@ -42,12 +42,18 @@ export class R2StorageService {
   constructor(
     private readonly config: ConfigService<EnvironmentVariables, true>,
   ) {
-    const accountId = this.config.get('R2_ACCOUNT_ID', { infer: true }) ?? '';
-    const accessKeyId =
-      this.config.get('R2_ACCESS_KEY_ID', { infer: true }) ?? '';
-    const secretAccessKey =
-      this.config.get('R2_SECRET_ACCESS_KEY', { infer: true }) ?? '';
-    this.bucket = this.config.get('R2_BUCKET', { infer: true }) ?? '';
+    // A stray space or newline in the env file would break every signature.
+    const setting = (
+      key:
+        | 'R2_ACCOUNT_ID'
+        | 'R2_ACCESS_KEY_ID'
+        | 'R2_SECRET_ACCESS_KEY'
+        | 'R2_BUCKET',
+    ) => (this.config.get(key, { infer: true }) ?? '').trim();
+    const accountId = setting('R2_ACCOUNT_ID');
+    const accessKeyId = setting('R2_ACCESS_KEY_ID');
+    const secretAccessKey = setting('R2_SECRET_ACCESS_KEY');
+    this.bucket = setting('R2_BUCKET');
     this.publicUrl = (
       this.config.get('R2_PUBLIC_URL', { infer: true }) ?? ''
     ).replace(/\/$/, '');
@@ -65,6 +71,9 @@ export class R2StorageService {
           accessKeyId,
           secretAccessKey,
         },
+        // The SDK default would sign the CRC32 of an empty body into the URL,
+        // which can never match the file the browser sends.
+        requestChecksumCalculation: 'WHEN_REQUIRED',
       });
     } else {
       this.client = null;
@@ -233,6 +242,9 @@ export class R2StorageService {
     });
     const uploadUrl = await getSignedUrl(this.client, command, {
       expiresIn: this.presignTtlSeconds,
+      // Content-Length holds the browser to the size we approved: fetch sets it
+      // from the file itself. Content-Type is unsigned unless listed here.
+      signableHeaders: new Set(['host', 'content-length', 'content-type']),
     });
     return {
       uploadUrl,

@@ -48,6 +48,9 @@ Production catalog architecture for FurkanSoğutma (API + Admin).
 
 - Env: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_URL`, `R2_MAX_UPLOAD_BYTES`, `R2_PRESIGN_TTL_SECONDS`
 - Secrets never exposed to frontend
+- The presigned PUT signs `content-length;content-type;host`; the browser must send the same `Content-Type` it asked for
+- Upload fails: the admin shows R2's error code. `AccessDenied` = the API token lacks *Object Read & Write* on this bucket; `SignatureDoesNotMatch` / `InvalidAccessKeyId` = wrong key pair
+- Check the live settings inside the API container (writes and deletes one tiny test image, prints no secrets): `node dist/cli/r2-check.js`
 - Flow: `POST /admin/uploads/presign` → browser PUT → `POST /admin/products/:id/images`
 - Object keys: `products/{uuid}.ext` (filename not used as key)
 - Allowed: JPEG/PNG/WEBP
