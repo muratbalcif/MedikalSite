@@ -1,4 +1,4 @@
-# FurkanSoğutma POS
+# Anamur Medikal POS
 
 Windows market satış istemcisi (Tauri 2 + React + TypeScript).
 
