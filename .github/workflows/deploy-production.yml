@@ -89,7 +89,7 @@ jobs:
             -o IdentityAgent="${SSH_AUTH_SOCK}" \
             "${PRODUCTION_USER}@${PRODUCTION_HOST}" \
             'set -Eeuo pipefail
-             cd /opt/furkansogutma
+             cd /opt/anamurmedikal
              echo "Repository updated (fetch/reset)"
              PREV="$(git rev-parse HEAD)"
              git fetch origin
@@ -104,9 +104,9 @@ jobs:
         run: |
           set -Eeuo pipefail
           echo "Checking API…"
-          curl -fsS --max-time 20 https://api.furkansogutma.net/api/v1/health >/dev/null
+          curl -fsS --max-time 20 https://api.anamurmedikalisitme.com/api/v1/health >/dev/null
           echo "Checking Web…"
-          curl -fsSI --max-time 20 https://www.furkansogutma.net >/dev/null
+          curl -fsSI --max-time 20 https://www.anamurmedikalisitme.com >/dev/null
           echo "Checking Admin…"
-          curl -fsSI --max-time 20 https://admin.furkansogutma.net >/dev/null
+          curl -fsSI --max-time 20 https://admin.anamurmedikalisitme.com >/dev/null
           echo "Deploy completed successfully"
