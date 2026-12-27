@@ -383,6 +383,7 @@ export const catalogService = {
         id: string;
         name: string;
         slug: string;
+        image?: string | null;
         active: boolean;
         parentId?: string | null;
         sortOrder?: number;
@@ -401,6 +402,7 @@ export const catalogService = {
       id: string;
       name: string;
       slug: string;
+      image?: string | null;
       active: boolean;
       parentId?: string | null;
       sortOrder?: number;
@@ -421,6 +423,7 @@ export const catalogService = {
       id: string;
       name: string;
       slug: string;
+      image?: string | null;
       active: boolean;
       parentId?: string | null;
       sortOrder?: number;
