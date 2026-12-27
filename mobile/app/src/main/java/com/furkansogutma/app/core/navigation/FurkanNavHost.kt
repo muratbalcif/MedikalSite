@@ -97,7 +97,7 @@ class MainNavViewModel @Inject constructor(
 }
 
 @Composable
-fun FurkanNavHost(
+fun AnamurNavHost(
     viewModel: MainNavViewModel = hiltViewModel(),
 ) {
     val navController = rememberNavController()
