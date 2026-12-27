@@ -62,7 +62,7 @@ const exportedRedisPort = process.env.REDIS_PORT;
 
 loadEnvFile(resolve(__dirname, '../.env'));
 
-const postgresUser = process.env.POSTGRES_USER ?? 'furkansogutma';
+const postgresUser = process.env.POSTGRES_USER ?? 'anamurmedikal';
 const postgresPassword = process.env.POSTGRES_PASSWORD ?? 'changeme-local-only';
 const postgresHost = process.env.POSTGRES_HOST ?? 'localhost';
 const redisHost = process.env.REDIS_HOST ?? 'localhost';
@@ -83,7 +83,7 @@ const redisPort =
   '6379';
 
 if (!exportedDatabaseUrl) {
-  process.env.DATABASE_URL = `postgresql://${postgresUser}:${postgresPassword}@${postgresHost}:${postgresPort}/furkansogutma_test`;
+  process.env.DATABASE_URL = `postgresql://${postgresUser}:${postgresPassword}@${postgresHost}:${postgresPort}/anamurmedikal_test`;
 }
 if (!exportedRedisUrl) {
   process.env.REDIS_URL = `redis://${redisHost}:${redisPort}`;
