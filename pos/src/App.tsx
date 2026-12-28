@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { canUsePos, fetchMe, logout as apiLogout } from "./api/auth";
-import { authStorage } from "./api/client";
+import { ApiError, authStorage, friendlyErrorMessage } from "./api/client";
 import type { AuthUser } from "./types/api";
 import { LoginPage } from "./features/auth/LoginPage";
 import { RegisterSelectPage } from "./features/pos/RegisterSelectPage";
@@ -13,6 +13,7 @@ type Screen = "loading" | "login" | "register" | "pos" | "labels" | "forbidden";
 export function App() {
   const [screen, setScreen] = useState<Screen>("loading");
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [bootError, setBootError] = useState<string | null>(null);
   const registerId = usePosStore((s) => s.registerId);
   const setRegister = usePosStore((s) => s.setRegister);
 
@@ -39,9 +40,12 @@ export function App() {
           return;
         }
         setScreen(registerId ? "pos" : "register");
-      } catch {
-        authStorage.clear();
-        if (!cancelled) setScreen("login");
+      } catch (error) {
+        const offline = error instanceof ApiError && error.status === 0;
+        if (!offline) authStorage.clear();
+        if (cancelled) return;
+        if (offline) setBootError(friendlyErrorMessage(error));
+        setScreen("login");
       }
     })();
     return () => {
@@ -53,6 +57,7 @@ export function App() {
   async function handleLogout() {
     await apiLogout();
     setUser(null);
+    setBootError(null);
     usePosStore.getState().resetSale();
     usePosStore.setState({ registerId: null, registerLabel: null });
     setScreen("login");
@@ -69,6 +74,7 @@ export function App() {
   if (screen === "login") {
     return (
       <LoginPage
+        initialError={bootError}
         onSuccess={(u) => {
           setUser(u);
           if (!canUsePos(u)) {

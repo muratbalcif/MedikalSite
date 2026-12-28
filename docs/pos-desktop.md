@@ -78,6 +78,22 @@ Mac `npm run tauri build` Windows NSIS kanıtı değildir.
 
 Başarılı workflow sonunda installer SSH/SCP ile production VPS'e `/opt/anamurmedikal/downloads/AnamurMedikal-POS-Setup.exe` konumuna aktarılır. Son kullanıcı indirmesi GitHub Releases üzerinden değil `https://admin.anamurmedikalisitme.com/downloads/AnamurMedikal-POS-Setup.exe` adresinden yapılır. `docker-compose.production.yml` bu klasörü Admin container'ına read-only bağlar.
 
+### Giriş yapılamıyor: "API'ye ulaşılamadı"
+
+Windows uygulaması API'ye `http://tauri.localhost` kaynağından bağlanır. Bu değer VPS'teki `.env.production` → `CORS_ORIGINS` listesinde olmalıdır (listenin **sonuna** ekleyin; ilk adres e-posta bağlantılarında kullanılır). Eksikse WebView isteği göndermez ve API logunda giriş görünmez.
+
+Kontrol:
+
+```bash
+curl -si -X OPTIONS https://api.anamurmedikalisitme.com/api/v1/auth/login -H 'Origin: http://tauri.localhost' -H 'Access-Control-Request-Method: POST' | grep -i access-control-allow-origin
+```
+
+`access-control-allow-origin: http://tauri.localhost` satırı görünmelidir. Değişiklikten sonra VPS'te API container'ını yeniden oluşturun (kısa kesinti olur):
+
+```bash
+docker compose --env-file .env.production -f docker-compose.production.yml up -d --no-deps --no-build api
+```
+
 ### Code signing (future)
 
 Not configured. Later: OV/EV certificate as GitHub secret + timestamp server.

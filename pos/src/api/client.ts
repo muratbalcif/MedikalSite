@@ -46,9 +46,22 @@ export function apiBaseUrl(): string {
     configured ||
     (import.meta.env.DEV ? "http://localhost:3000/api/v1" : "");
   if (!base) {
-    throw new Error("VITE_API_BASE_URL is not configured for this build");
+    throw new Error("Bu kurulumda API adresi tanımlı değil (VITE_API_BASE_URL).");
   }
   return base.replace(/\/$/, "");
+}
+
+/** fetch() rejected: offline, DNS, TLS or CORS. The browser does not say which. */
+function networkError(method: string, path: string, cause: unknown): ApiError {
+  const base = apiBaseUrl();
+  const detail = cause instanceof Error ? cause.message : String(cause);
+  // No query string or body: they can hold customer data or a password.
+  console.error(`API isteği gönderilemedi: ${method} ${base}${path.split("?")[0]}`, cause);
+  return new ApiError(
+    0,
+    `API'ye ulaşılamadı: ${base} (${detail}). İnternet bağlantısını ve API'nin bu uygulamaya izin verdiğini (CORS) kontrol edin.`,
+    null,
+  );
 }
 
 let refreshPromise: Promise<boolean> | null = null;
@@ -56,12 +69,19 @@ let refreshPromise: Promise<boolean> | null = null;
 async function tryRefresh(): Promise<boolean> {
   const refreshToken = authStorage.getRefreshToken();
   if (!refreshToken) return false;
+  const url = `${apiBaseUrl()}/auth/refresh`;
+  let response: Response;
   try {
-    const response = await fetch(`${apiBaseUrl()}/auth/refresh`, {
+    response = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({ refreshToken }),
     });
+  } catch (error) {
+    // The session may still be valid: keep it and report the connection problem.
+    throw networkError("POST", "/auth/refresh", error);
+  }
+  try {
     if (!response.ok) {
       authStorage.clear();
       return false;
@@ -90,7 +110,6 @@ function parseErrorMessage(status: number, body: ApiErrorBody | null): string {
   if (msg && typeof msg === "string") return msg;
   if (status === 401) return "Oturum süresi doldu. Tekrar giriş yapın.";
   if (status === 403) return "Bu işlem için yetkiniz bulunmuyor.";
-  if (status === 0) return "Sunucuya bağlanılamadı. İnternet bağlantınızı kontrol edin.";
   return `İstek başarısız (${status})`;
 }
 
@@ -112,8 +131,9 @@ export async function apiRequest<T>(
     if (token) headers.Authorization = `Bearer ${token}`;
   }
 
+  const url = `${apiBaseUrl()}${path}`;
   const doFetch = () =>
-    fetch(`${apiBaseUrl()}${path}`, {
+    fetch(url, {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -123,8 +143,8 @@ export async function apiRequest<T>(
   let response: Response;
   try {
     response = await doFetch();
-  } catch {
-    throw new ApiError(0, "Sunucuya bağlanılamadı. İnternet bağlantınızı kontrol edin.", null);
+  } catch (error) {
+    throw networkError(method, path, error);
   }
 
   if (response.status === 401 && auth) {
@@ -134,8 +154,8 @@ export async function apiRequest<T>(
       if (token) headers.Authorization = `Bearer ${token}`;
       try {
         response = await doFetch();
-      } catch {
-        throw new ApiError(0, "Sunucuya bağlanılamadı. İnternet bağlantınızı kontrol edin.", null);
+      } catch (error) {
+        throw networkError(method, path, error);
       }
     }
   }
