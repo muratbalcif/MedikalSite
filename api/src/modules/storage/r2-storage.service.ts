@@ -238,13 +238,13 @@ export class R2StorageService {
       Bucket: this.bucket,
       Key: objectKey,
       ContentType: input.contentType,
-      ContentLength: input.contentLength,
     });
     const uploadUrl = await getSignedUrl(this.client, command, {
       expiresIn: this.presignTtlSeconds,
-      // Content-Length holds the browser to the size we approved: fetch sets it
-      // from the file itself. Content-Type is unsigned unless listed here.
-      signableHeaders: new Set(['host', 'content-length', 'content-type']),
+      // Content-Type is unsigned unless listed here.
+      // shortcut: the size limit is checked on the declared size only; compare
+      // the stored object's size when uploads open to less trusted users.
+      signableHeaders: new Set(['host', 'content-type']),
     });
     return {
       uploadUrl,

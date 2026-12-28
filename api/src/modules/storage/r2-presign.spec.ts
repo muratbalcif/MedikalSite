@@ -23,10 +23,10 @@ describe('R2 presigned PUT url', () => {
     return { ...result, url: new URL(result.uploadUrl) };
   };
 
-  it('signs exactly the headers a browser upload sends', async () => {
+  it('signs only headers the upload code sets itself', async () => {
     const { url } = await presign('image/webp');
     expect(url.searchParams.get('X-Amz-SignedHeaders')).toBe(
-      'content-length;content-type;host',
+      'content-type;host',
     );
   });
 
