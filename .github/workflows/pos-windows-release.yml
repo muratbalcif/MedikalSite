@@ -1,7 +1,8 @@
 name: POS Windows Release
 
 # Builds the Anamur Medikal Windows POS installer and publishes it to the production VPS.
-# Trigger: git tag pos-v* OR Actions → Run workflow.
+# Publishes only from main or a pos-v* tag. Pull requests and other branches
+# build the installer as a downloadable artifact and stop there.
 
 on:
   push:
@@ -12,6 +13,10 @@ on:
       - '.github/workflows/pos-windows-release.yml'
     tags:
       - 'pos-v*'
+  pull_request:
+    paths:
+      - 'pos/**'
+      - '.github/workflows/pos-windows-release.yml'
   workflow_dispatch:
 
 concurrency:
@@ -95,6 +100,10 @@ jobs:
           workspaces: pos/src-tauri -> target
           shared-key: pos-windows
 
+      - name: Rust tests (compiles the Windows printing code)
+        run: cargo test --locked
+        working-directory: pos/src-tauri
+
       - name: Tauri Windows build (NSIS + MSI)
         run: npm run tauri build
         env:
@@ -152,11 +161,13 @@ jobs:
           retention-days: 30
 
       - name: Setup SSH agent
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/pos-v')
         uses: webfactory/ssh-agent@v0.9.1
         with:
           ssh-private-key: ${{ secrets.PRODUCTION_SSH_PRIVATE_KEY }}
 
       - name: Add VPS to known_hosts
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/pos-v')
         env:
           PRODUCTION_HOST: ${{ secrets.PRODUCTION_HOST }}
         run: |
@@ -168,6 +179,7 @@ jobs:
           chmod 644 ~/.ssh/known_hosts
 
       - name: Upload installer to Anamur Medikal VPS
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/pos-v')
         env:
           PRODUCTION_HOST: ${{ secrets.PRODUCTION_HOST }}
           PRODUCTION_USER: ${{ secrets.PRODUCTION_USER }}

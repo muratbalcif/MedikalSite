@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { canDiscount, canRefund } from "../../api/permissions";
 import { friendlyErrorMessage } from "../../api/http";
 import { createSale, lookupProducts } from "../../api/pos";
@@ -9,6 +9,7 @@ import { CustomerModal } from "../../components/CustomerModal";
 import { DiscountModal } from "../../components/DiscountModal";
 import { PaymentModal } from "../../components/PaymentModal";
 import { ProductPickModal } from "../../components/ProductPickModal";
+import { ProductSearch } from "../../components/ProductSearch";
 import { ReturnModal } from "../../components/ReturnModal";
 import { SaleSuccessModal } from "../../components/SaleSuccessModal";
 import { Toast } from "../../components/Toast";
@@ -20,9 +21,12 @@ import { money } from "../../utils/money";
 export function PosPage({
   user,
   onLogout,
+  onOpenLabels,
 }: {
   user: AuthUser;
   onLogout: () => void;
+  /** Set only in the desktop app, which can reach the label printer. */
+  onOpenLabels?: () => void;
 }) {
   const barcodeRef = useRef<HTMLInputElement>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -272,6 +276,15 @@ export function PosPage({
           </p>
         </div>
         <div className="flex items-center gap-3">
+          {onOpenLabels ? (
+            <button
+              type="button"
+              className="rounded-lg bg-white/15 px-3 py-2 text-sm font-medium hover:bg-white/25"
+              onClick={onOpenLabels}
+            >
+              Etiket Yönetimi
+            </button>
+          ) : null}
           <button
             type="button"
             className="rounded-lg bg-white/15 px-3 py-2 text-sm font-medium hover:bg-white/25"
@@ -296,7 +309,7 @@ export function PosPage({
             disabled={lookupMutation.isPending}
             onSubmit={(q) => lookupMutation.mutate(q)}
           />
-          <SearchHints
+          <ProductSearch
             customerId={customer?.id}
             onPick={(p) => {
               addProduct(p);
@@ -414,61 +427,5 @@ function ShortcutButton({
       </kbd>
       <span className="font-medium text-slate-700">{label}</span>
     </button>
-  );
-}
-
-function SearchHints({
-  customerId,
-  onPick,
-}: {
-  customerId?: string;
-  onPick: (p: PosProductLookup) => void;
-}) {
-  const [q, setQ] = useState("");
-  const [debounced, setDebounced] = useState("");
-
-  useEffect(() => {
-    const t = window.setTimeout(() => setDebounced(q.trim()), 300);
-    return () => window.clearTimeout(t);
-  }, [q]);
-
-  const query = useQuery({
-    queryKey: ["pos-lookup", debounced, customerId],
-    queryFn: () => lookupProducts(debounced, customerId),
-    enabled: debounced.length >= 2,
-  });
-
-  return (
-    <div className="mt-4 min-h-0 flex-1 overflow-auto">
-      <label className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-        Manuel arama
-        <input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Ürün adı / SKU"
-          className="mt-1 w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
-        />
-      </label>
-      <ul className="mt-3 space-y-1">
-        {(query.data ?? []).slice(0, 12).map((p) => (
-          <li key={p.id}>
-            <button
-              type="button"
-              className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left hover:bg-[var(--primary-light)]"
-              onClick={() => onPick(p)}
-              disabled={!p.unitPrice}
-            >
-              <span>
-                <span className="font-medium">{p.name}</span>
-                <span className="ml-2 text-xs text-slate-500">{p.sku}</span>
-              </span>
-              <span className="text-sm font-semibold text-[var(--primary)]">
-                {p.unitPrice ?? "—"}
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }

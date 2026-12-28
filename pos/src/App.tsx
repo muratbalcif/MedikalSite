@@ -4,10 +4,11 @@ import { authStorage } from "./api/client";
 import type { AuthUser } from "./types/api";
 import { LoginPage } from "./features/auth/LoginPage";
 import { RegisterSelectPage } from "./features/pos/RegisterSelectPage";
+import { LabelsPage } from "./features/labels/LabelsPage";
 import { PosPage } from "./features/pos/PosPage";
 import { usePosStore } from "./store/pos-store";
 
-type Screen = "loading" | "login" | "register" | "pos" | "forbidden";
+type Screen = "loading" | "login" | "register" | "pos" | "labels" | "forbidden";
 
 export function App() {
   const [screen, setScreen] = useState<Screen>("loading");
@@ -111,7 +112,15 @@ export function App() {
     );
   }
 
+  if (screen === "labels") {
+    return <LabelsPage onBack={() => setScreen("pos")} />;
+  }
+
   return (
-    <PosPage user={user!} onLogout={() => void handleLogout()} />
+    <PosPage
+      user={user!}
+      onLogout={() => void handleLogout()}
+      onOpenLabels={() => setScreen("labels")}
+    />
   );
 }

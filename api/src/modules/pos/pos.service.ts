@@ -124,6 +124,7 @@ export class PosService {
         sku: true,
         barcode: true,
         vatRate: true,
+        brand: { select: { name: true } },
         inventory: { select: { quantity: true, reservedQuantity: true } },
       },
       take: 25,
@@ -157,6 +158,7 @@ export class PosService {
         vatRate: toMoneyString(p.vatRate),
         unitPrice: resolved ? toMoneyString(resolved.amount) : null,
         availableStock: Math.max(0, available),
+        brand: p.brand.name,
       });
     }
     return results;
