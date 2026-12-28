@@ -188,7 +188,7 @@ jobs:
           test -n "${PRODUCTION_HOST}"
           test -n "${PRODUCTION_USER}"
           test -n "${SSH_AUTH_SOCK}"
-          INSTALLER="out/windows/AnamurMedikal-POS-Setup.exe"
+          INSTALLER="../out/windows/AnamurMedikal-POS-Setup.exe"
           test -s "$INSTALLER"
           REMOTE_TMP="/tmp/AnamurMedikal-POS-Setup.exe.${GITHUB_RUN_ID}"
           scp -o BatchMode=yes -o StrictHostKeyChecking=yes \

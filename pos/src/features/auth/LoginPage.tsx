@@ -5,13 +5,15 @@ import type { AuthUser } from "../../types/api";
 
 export function LoginPage({
   onSuccess,
+  initialError = null,
 }: {
   onSuccess: (user: AuthUser) => void;
+  initialError?: string | null;
 }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(initialError);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();

@@ -59,6 +59,7 @@ function isApiErrorLike(
 
 export function friendlyErrorMessage(error: unknown): string {
   if (error instanceof ApiError || isApiErrorLike(error)) {
+    if (error.status === 0) return error.message;
     const msg = error.message.toLowerCase();
     if (msg.includes("insufficient stock") || msg.includes("stok")) {
       return "Bu ürün için yeterli stok bulunmuyor.";
@@ -69,13 +70,10 @@ export function friendlyErrorMessage(error: unknown): string {
     if (error.status === 403) {
       return "Bu işlem için yetkiniz bulunmuyor.";
     }
-    if (error.status === 0 || error.message.includes("bağlanılamadı")) {
-      return "Sunucuya bağlanılamadı. İnternet bağlantınızı kontrol edin.";
-    }
     return error.message;
   }
   if (error instanceof TypeError) {
-    return "Sunucuya bağlanılamadı. İnternet bağlantınızı kontrol edin.";
+    return `Sunucuya bağlanılamadı (${error.message}).`;
   }
   if (error instanceof Error) return error.message;
   return "Beklenmeyen bir hata oluştu.";
