@@ -59,7 +59,8 @@ Workflow: `.github/workflows/pos-windows-release.yml`
 
 | | |
 |--|--|
-| Trigger | `workflow_dispatch` veya tag `pos-v*` |
+| Trigger | `main`'e `pos/**` değişikliği, tag `pos-v*`, PR veya `workflow_dispatch` |
+| Yayın | Yalnız `main` ve `pos-v*`; PR ve diğer dallar sadece artifact üretir |
 | Runner | `windows-latest` |
 | Target | `x86_64-pc-windows-msvc` |
 | Installer | **NSIS** (+ MSI) |
@@ -80,6 +81,10 @@ Başarılı workflow sonunda installer SSH/SCP ile production VPS'e `/opt/anamur
 ### Code signing (future)
 
 Not configured. Later: OV/EV certificate as GitHub secret + timestamp server.
+
+## Etiket yazdırma
+
+Yalnız Windows uygulamasında: üst çubukta **Etiket Yönetimi**. Bkz. [xprinter-label-printing.md](./xprinter-label-printing.md)
 
 ## Barkod okuyucu (USB)
 

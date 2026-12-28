@@ -44,6 +44,8 @@ export interface PosProductLookup {
   vatRate: string;
   unitPrice: string | null;
   availableStock: number;
+  /** Missing while the API is older than this client. */
+  brand?: string | null;
 }
 
 export interface PosPerson {

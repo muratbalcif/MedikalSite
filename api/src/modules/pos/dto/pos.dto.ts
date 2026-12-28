@@ -340,4 +340,7 @@ export class PosProductLookupDto {
 
   @ApiProperty()
   availableStock!: number;
+
+  @ApiProperty({ description: 'Brand name, for shelf labels' })
+  brand!: string;
 }
