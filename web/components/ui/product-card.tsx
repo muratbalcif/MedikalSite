@@ -1,10 +1,9 @@
 import Link from "next/link";
 import { AddToCartButton } from "@/components/product/add-to-cart-button";
 import { FavoriteButton } from "@/components/product/favorite-button";
+import { ProductCardImages } from "@/components/product/product-card-images";
 import { Badge } from "@/components/ui/badge";
 import { Price } from "@/components/ui/price";
-import { SafeImage } from "@/components/ui/safe-image";
-import { resolveProductImageSrc } from "@/lib/product-image";
 import type { ProductListItem } from "@/types/api";
 
 export function ProductCard({
@@ -20,23 +19,15 @@ export function ProductCard({
 }) {
   // Rounded for display only; the percentage itself comes from the pricing API.
   const discount = Math.round(Number(product.price?.discountPercentage ?? 0));
-  const image = product.images.find((i) => i.isPrimary) ?? product.images[0];
   const inStock = Boolean(product.stock?.available);
-  const imageSrc = resolveProductImageSrc(image?.url);
   return (
     <article className="group relative flex h-full flex-col overflow-hidden rounded-xl border border-border bg-surface transition hover:border-primary/40 hover:shadow-[0_8px_24px_rgba(15,23,42,0.10)]">
       <Link
         href={`/products/${product.slug}`}
         className="relative block aspect-square bg-surface-secondary"
       >
-        {image ? (
-          <SafeImage
-            src={imageSrc}
-            alt={image.alt ?? product.name}
-            fill
-            sizes="(max-width:768px) 50vw, (max-width:1024px) 33vw, 20vw"
-            className="object-contain p-5 transition duration-300 group-hover:scale-[1.03]"
-          />
+        {product.images.length > 0 ? (
+          <ProductCardImages images={product.images} name={product.name} />
         ) : (
           <div className="flex h-full items-center justify-center text-sm text-muted">
             Görsel yok
