@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ModulePage } from "@/components/auth/module-page";
+import { BulkPriceForm } from "@/components/catalog/bulk-price-form";
 import { usePermissions } from "@/hooks/use-permissions";
 import { catalogService, type AdminProduct } from "@/services/admin-api.service";
 
@@ -15,6 +16,8 @@ export default function ProductsPage() {
   const [submittedSearch, setSubmittedSearch] = useState("");
   const [activeFilter, setActiveFilter] = useState<"" | "true" | "false">("");
   const [selected, setSelected] = useState<string[]>([]);
+
+  const [pricing, setPricing] = useState(false);
 
   const query = useQuery({
     queryKey: ["admin-products", page, submittedSearch, activeFilter],
@@ -129,24 +132,41 @@ export default function ProductsPage() {
           </button>
         </form>
 
-        {selected.length > 0 && can("product.update") && (
+        {selected.length > 0 && (can("product.update") || can("pricing.update")) && (
           <div className="flex flex-wrap gap-2 rounded-lg border border-[#d9e8ef] bg-[#f0f5f8] px-3 py-2 text-sm">
             <span>{selected.length} seçili</span>
-            <button
-              type="button"
-              onClick={() => bulkMutation.mutate(true)}
-              className="underline"
-            >
-              Aktifleştir
-            </button>
-            <button
-              type="button"
-              onClick={() => bulkMutation.mutate(false)}
-              className="underline"
-            >
-              Pasifleştir
-            </button>
+            {can("product.update") && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => bulkMutation.mutate(true)}
+                  className="underline"
+                >
+                  Aktifleştir
+                </button>
+                <button
+                  type="button"
+                  onClick={() => bulkMutation.mutate(false)}
+                  className="underline"
+                >
+                  Pasifleştir
+                </button>
+              </>
+            )}
+            {can("pricing.update") && (
+              <button
+                type="button"
+                aria-expanded={pricing}
+                onClick={() => setPricing((open) => !open)}
+                className="underline"
+              >
+                Zam / indirim
+              </button>
+            )}
           </div>
+        )}
+        {pricing && selected.length > 0 && can("pricing.update") && (
+          <BulkPriceForm productIds={selected} />
         )}
 
         {query.isLoading ? (

@@ -294,4 +294,143 @@ describe('Inventory & Pricing (e2e)', () => {
       .set('Authorization', `Bearer ${adminToken}`)
       .expect(200);
   });
+
+  it('changes retail prices in bulk exactly once', async () => {
+    const source = await prisma.product.findUniqueOrThrow({
+      where: { id: productId },
+    });
+    const child = await prisma.category.create({
+      data: {
+        name: `Child Inv ${suffix}`,
+        slug: `child-inv-${suffix}`,
+        parentId: source.categoryId,
+      },
+    });
+    const other = await prisma.brand.create({
+      data: { name: `Other Inv ${suffix}`, slug: `other-inv-${suffix}` },
+    });
+    const create = (
+      key: string,
+      data: { brandId: string; categoryId: string },
+      prices: Array<{ type: PriceType; price: string; active?: boolean }>,
+    ) =>
+      prisma.product.create({
+        data: {
+          ...data,
+          sku: `INV-${suffix}-${key}`,
+          name: `Bulk ${key} ${suffix}`,
+          slug: `bulk-${key}-${suffix}`,
+          vatRate: 20,
+          prices: { create: prices },
+        },
+      });
+    const inChild = await create(
+      'child',
+      { brandId: other.id, categoryId: child.id },
+      [
+        { type: PriceType.RETAIL, price: '99.99' },
+        { type: PriceType.RETAIL, price: '50.00', active: false },
+        { type: PriceType.WHOLESALE, price: '80.00' },
+      ],
+    );
+    const unpriced = await create(
+      'unpriced',
+      { brandId: other.id, categoryId: child.id },
+      [],
+    );
+    const ids = [inChild.id, unpriced.id];
+
+    try {
+      const post = (path: string, body: object, token = adminToken) =>
+        request(app.getHttpServer())
+          .post(`/api/v1/admin/pricing/bulk/${path}`)
+          .set('Authorization', `Bearer ${token}`)
+          .send(body);
+      const pricesOf = async () =>
+        (
+          await prisma.productPrice.findMany({
+            where: { productId: inChild.id },
+            orderBy: { price: 'asc' },
+          })
+        ).map((row) => `${row.type}:${row.price.toFixed(2)}`);
+      const raise = {
+        direction: 'INCREASE',
+        mode: 'PERCENT',
+        value: '10',
+        scope: 'CATEGORY',
+        categoryId: source.categoryId,
+      };
+
+      await post('preview', raise, individualToken).expect(403);
+      await post('preview', { ...raise, categoryId: undefined }).expect(400);
+      await post('preview', { ...raise, value: '0' }).expect(400);
+      await post('preview', { ...raise, value: '-5' }).expect(400);
+
+      const before = await pricesOf();
+      const preview = await post('preview', raise).expect(200);
+      const item = (preview.body.items as Array<{ productId: string }>).find(
+        (row) => row.productId === inChild.id,
+      );
+      expect(item).toMatchObject({ oldPrice: '99.99', newPrice: '109.99' });
+      expect(preview.body.skipped).toBeGreaterThanOrEqual(1);
+      expect(await pricesOf()).toEqual(before);
+
+      // Two clicks at the same moment: one wins, prices rise once.
+      const body = { ...raise, fingerprint: preview.body.fingerprint };
+      const statuses = (
+        await Promise.all([post('apply', body), post('apply', body)])
+      ).map((res) => res.status);
+      expect(statuses.sort()).toEqual([200, 409]);
+      await post('apply', body).expect(409);
+      expect(await pricesOf()).toEqual([
+        'RETAIL:50.00',
+        'WHOLESALE:80.00',
+        'RETAIL:109.99',
+      ]);
+
+      const audit = await prisma.auditLog.findFirstOrThrow({
+        where: { action: 'PRODUCT_PRICES_BULK_UPDATED' },
+        orderBy: { createdAt: 'desc' },
+      });
+      expect(JSON.stringify(audit.metadata)).toContain('"99.99","109.99"');
+
+      // A discount that would leave no price is refused.
+      await post('preview', {
+        direction: 'DECREASE',
+        mode: 'AMOUNT',
+        value: '109.99',
+        scope: 'PRODUCTS',
+        productIds: ids,
+      }).expect(400);
+
+      // A preview does not survive a price change made in between.
+      const discount = {
+        direction: 'DECREASE',
+        mode: 'AMOUNT',
+        value: '9.99',
+        scope: 'BRAND',
+        brandId: other.id,
+      };
+      const stale = await post('preview', discount).expect(200);
+      expect(stale.body).toMatchObject({ count: 1, skipped: 1, onCampaign: 0 });
+      await prisma.productPrice.updateMany({
+        where: { productId: inChild.id, type: 'RETAIL', active: true },
+        data: { price: '200.00' },
+      });
+      await post('apply', {
+        ...discount,
+        fingerprint: stale.body.fingerprint,
+      }).expect(409);
+      const fresh = await post('preview', discount).expect(200);
+      await post('apply', {
+        ...discount,
+        fingerprint: fresh.body.fingerprint,
+      }).expect(200);
+      expect(await pricesOf()).toContain('RETAIL:190.01');
+    } finally {
+      await prisma.product.deleteMany({ where: { id: { in: ids } } });
+      await prisma.brand.delete({ where: { id: other.id } });
+      await prisma.category.delete({ where: { id: child.id } });
+    }
+  });
 });

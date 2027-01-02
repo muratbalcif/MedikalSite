@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ModulePage } from "@/components/auth/module-page";
+import { BulkPriceForm } from "@/components/catalog/bulk-price-form";
 import { usePermissions } from "@/hooks/use-permissions";
 import { ApiError } from "@/lib/api-client";
 import { PRICE_TYPE_LABEL, priceTypeLabel } from "@/lib/enum-labels";
@@ -12,7 +13,7 @@ import {
   customersAdminService,
 } from "@/services/admin-api.service";
 
-type Tab = "product" | "customer";
+type Tab = "product" | "customer" | "bulk";
 
 const PRICE_TYPES = ["RETAIL", "CAMPAIGN", "WHOLESALE", "CORPORATE"] as const;
 
@@ -162,6 +163,9 @@ export default function PricingPage() {
             [
               ["product", "Ürün fiyatları"],
               ["customer", "Müşteri özel fiyat"],
+              ...(can("pricing.update")
+                ? [["bulk", "Toplu zam / indirim"] as const]
+                : []),
             ] as const
           ).map(([key, label]) => (
             <button
@@ -179,7 +183,9 @@ export default function PricingPage() {
           ))}
         </div>
 
-        {tab === "product" ? (
+        {tab === "bulk" ? (
+          <BulkPriceForm />
+        ) : tab === "product" ? (
           <div className="grid gap-4 lg:grid-cols-[1fr_1.4fr]">
             <div className="space-y-3 rounded-xl border bg-white p-4">
               <input

@@ -4,6 +4,7 @@ import { AuditModule } from '../audit/audit.module';
 import { AuthModule } from '../auth/auth.module';
 import { CampaignsModule } from '../campaigns/campaigns.module';
 import { AdminPricingController } from './admin-pricing.controller';
+import { BulkPriceService } from './bulk-price.service';
 import { PriceService } from './pricing.service';
 
 @Module({
@@ -14,7 +15,7 @@ import { PriceService } from './pricing.service';
     forwardRef(() => CampaignsModule),
   ],
   controllers: [AdminPricingController],
-  providers: [PriceService],
+  providers: [PriceService, BulkPriceService],
   exports: [PriceService],
 })
 export class PricingModule {}

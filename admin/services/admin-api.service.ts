@@ -1169,6 +1169,45 @@ export const bannersService = {
   },
 };
 
+export type BulkPriceInput = {
+  direction: "INCREASE" | "DECREASE";
+  mode: "PERCENT" | "AMOUNT";
+  value: string;
+  scope: "ALL" | "PRODUCTS" | "CATEGORY" | "BRAND";
+  productIds?: string[];
+  categoryId?: string;
+  brandId?: string;
+};
+
+export type BulkPricePreview = {
+  count: number;
+  skipped: number;
+  onCampaign: number;
+  fingerprint: string;
+  items: Array<{
+    productId: string;
+    name: string;
+    sku: string;
+    oldPrice: string;
+    newPrice: string;
+  }>;
+};
+
+export const bulkPricingService = {
+  preview(body: BulkPriceInput) {
+    return apiRequest<BulkPricePreview>("/admin/pricing/bulk/preview", {
+      method: "POST",
+      body,
+    });
+  },
+  apply(body: BulkPriceInput, fingerprint: string) {
+    return apiRequest<{ updated: number }>("/admin/pricing/bulk/apply", {
+      method: "POST",
+      body: { ...body, fingerprint },
+    });
+  },
+};
+
 export const customerPricingService = {
   list(customerId: string) {
     return apiRequest<
