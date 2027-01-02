@@ -21,6 +21,6 @@ import { SuppliersService } from './suppliers.service';
     SupplierPaymentsService,
     SuppliersService,
   ],
-  exports: [SupplierPaymentsService],
+  exports: [PurchasingContextService, SupplierPaymentsService],
 })
 export class PurchasingModule {}

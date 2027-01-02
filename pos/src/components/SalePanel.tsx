@@ -14,6 +14,7 @@ export function SalePanel({
   method,
   onMethod,
   onCustomer,
+  onAccount,
   onClearCustomer,
   onPay,
   onComplete,
@@ -29,6 +30,7 @@ export function SalePanel({
   method: PosPaymentMethod | null;
   onMethod: (method: PosPaymentMethod) => void;
   onCustomer: () => void;
+  onAccount: () => void;
   onClearCustomer: () => void;
   onPay: () => void;
   onComplete: () => void;
@@ -70,6 +72,15 @@ export function SalePanel({
             </button>
           ) : null}
         </div>
+        {customer ? (
+          <button
+            type="button"
+            onClick={onAccount}
+            className="mt-2 min-h-11 w-full rounded-lg border border-[var(--border)] px-3 text-sm font-semibold"
+          >
+            Hesap / tahsilat
+          </button>
+        ) : null}
       </div>
 
       <fieldset className="grid grid-cols-4 gap-2 lg:grid-cols-2">

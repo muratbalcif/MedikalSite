@@ -41,6 +41,19 @@ export const ADMIN_PERMISSION_CODES = [
   'invoice.update',
   'customer.read',
   'customer.update',
+  'customer.archive',
+  'customer.followup',
+  'customer.device.read',
+  'customer.device.write',
+  'customer.appointment',
+  'customer.statement',
+  'customer.payment',
+  'customer.credit',
+  'customer.report',
+  'message.read',
+  'message.send',
+  'message.template.manage',
+  'message.settings.manage',
   'payment.read',
   'payment.create',
   'payment.update',
@@ -147,6 +160,13 @@ export const CUSTOMER_MANAGER_PERMISSION_CODES = [
   'pricing.update',
   'pricing.delete',
   'bank_transfer.read',
+  'customer.archive',
+  'customer.followup',
+  'customer.device.read',
+  'customer.device.write',
+  'customer.appointment',
+  'message.read',
+  'message.send',
 ] as const;
 
 export const ACCOUNTING_PERMISSION_CODES = [
@@ -171,6 +191,11 @@ export const ACCOUNTING_PERMISSION_CODES = [
   'purchasing.approve',
   'purchasing.cancel',
   'purchasing.return',
+  'customer.statement',
+  'customer.payment',
+  'customer.credit',
+  'customer.report',
+  'message.read',
 ] as const;
 
 /** Windows POS cashier — sell / read / refund; discount optional via role. */
@@ -183,4 +208,18 @@ export const POS_CASHIER_PERMISSION_CODES = [
   'stock.read',
   'customer.read',
   'pricing.read',
+] as const;
+
+/** Sells at the counter and looks after customers, collections included. */
+export const SALES_PERMISSION_CODES = [
+  ...POS_CASHIER_PERMISSION_CODES,
+  'customer.update',
+  'customer.followup',
+  'customer.device.read',
+  'customer.device.write',
+  'customer.appointment',
+  'customer.statement',
+  'customer.payment',
+  'message.read',
+  'message.send',
 ] as const;

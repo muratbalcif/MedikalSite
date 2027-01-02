@@ -21,6 +21,7 @@ import {
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
+import { Day } from '../../purchasing/dto/purchasing.dto';
 
 export class CreatePosSaleItemDto {
   @ApiProperty({ format: 'uuid' })
@@ -131,6 +132,15 @@ export class CreatePosSaleDto {
   @IsString()
   @MaxLength(500)
   note?: string;
+
+  @ApiPropertyOptional({
+    example: '2027-02-01',
+    description:
+      'Veresiye kısmının vadesi. Boş: müşterinin vade günü; o da yoksa vadesiz',
+  })
+  @IsOptional()
+  @Day()
+  dueDate?: string;
 }
 
 export class PosProductLookupQueryDto {

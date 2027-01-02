@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { canDiscount, canRefund } from "../../api/permissions";
+import { canCollect, canDiscount, canRefund } from "../../api/permissions";
 import { getSelectedCustomer } from "../../api/customers";
 import { friendlyErrorMessage } from "../../api/http";
 import {
@@ -9,6 +9,7 @@ import {
   getProducts,
   saleOutcomeUnknown,
 } from "../../api/pos";
+import { AccountModal } from "../../components/AccountModal";
 import { BarcodeInput } from "../../components/BarcodeInput";
 import { CartPanel, quantityInputId } from "../../components/CartPanel";
 import { CatalogStatus } from "../../components/CatalogStatus";
@@ -40,6 +41,7 @@ import { money } from "../../utils/money";
 
 type Dialog =
   | { type: "customer" }
+  | { type: "account" }
   | { type: "discount"; productId?: string }
   | { type: "payment" }
   | { type: "return"; saleNumber?: string }
@@ -122,6 +124,7 @@ export function PosPage({
   const customerId = customer?.id;
   // A saved cart holds only the id of its customer.
   const unnamed = customer !== null && customer.balance === null;
+  const creditClosed = customer !== null && !unnamed && !customer.allowCredit;
   useEffect(() => {
     if (!customerId || !unnamed) return;
     getSelectedCustomer(customerId).then(
@@ -263,6 +266,10 @@ export function PosPage({
       setToast("Veresiye için müşteri seçimi zorunlu");
       return;
     }
+    if (next === "ON_ACCOUNT" && creditClosed) {
+      setToast("Bu müşteriye veresiye satış kapalı");
+      return;
+    }
     setMethod(next);
   }
 
@@ -324,7 +331,7 @@ export function PosPage({
     }
   }
 
-  function completeSale(payments: CreatePosPayment[]) {
+  function completeSale(payments: CreatePosPayment[], dueDate?: string) {
     if (!registerId || busy.current || attempt) return;
     if (cart.length === 0) {
       setToast("Sepet boş");
@@ -348,6 +355,7 @@ export function PosPage({
           discountAmount: priced.lines[index]!.lineDiscount.toNumber(),
         })),
         payments,
+        ...(dueDate ? { dueDate } : {}),
         ...(cartDiscount
           ? {
               [cartDiscount.type === "percent"
@@ -537,6 +545,7 @@ export function PosPage({
               method={method}
               onMethod={chooseMethod}
               onCustomer={() => setDialog({ type: "customer" })}
+              onAccount={() => setDialog({ type: "account" })}
               onClearCustomer={() => {
                 setCustomer(null);
                 if (method === "ON_ACCOUNT") setMethod(null);
@@ -565,6 +574,13 @@ export function PosPage({
         />
       ) : null}
       {dialog?.type === "customer" ? <CustomerModal onClose={close} /> : null}
+      {dialog?.type === "account" && customer ? (
+        <AccountModal
+          customer={customer}
+          canCollect={canCollect(user)}
+          onClose={close}
+        />
+      ) : null}
       {dialog?.type === "discount" ? (
         <DiscountModal productId={dialog.productId} onClose={close} />
       ) : null}
@@ -574,6 +590,7 @@ export function PosPage({
           method={method ?? undefined}
           submitting={submitting}
           hasCustomer={!!customer}
+          allowCredit={!creditClosed}
           onClose={() => {
             if (!submitting) close();
           }}

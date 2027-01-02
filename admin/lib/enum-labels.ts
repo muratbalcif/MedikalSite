@@ -288,3 +288,92 @@ export const WEB_STATUS_LABELS = {
   PUBLISHED: "Yayında",
   UNPUBLISHED: "Yayından kaldırıldı",
 } as const;
+
+export const CUSTOMER_STAGE_LABEL: Record<string, string> = {
+  NEW: "Yeni",
+  ACTIVE: "Aktif",
+  FOLLOW_UP: "Takip edilecek",
+  PASSIVE: "Pasif",
+};
+export const COLLECTION_METHOD_LABEL: Record<string, string> = {
+  CASH: "Nakit",
+  CREDIT_CARD: "Kredi kartı",
+  HAVALE: "Havale",
+  EFT: "EFT",
+};
+export const DEBT_STATUS_LABEL: Record<string, string> = {
+  PENDING: "Bekliyor",
+  PARTIAL: "Kısmen ödendi",
+  PAID: "Ödendi",
+  OVERDUE: "Gecikti",
+  CANCELLED: "İptal edildi",
+};
+export const DEVICE_STATUS_LABEL: Record<string, string> = {
+  TRIAL: "Deneme",
+  SOLD: "Satıldı",
+  IN_SERVICE: "Serviste",
+  DELIVERED: "Teslim edildi",
+  RETURNED: "İade edildi",
+};
+export const DEVICE_EAR_LABEL: Record<string, string> = {
+  LEFT: "Sol",
+  RIGHT: "Sağ",
+  BOTH: "Çift",
+};
+export const FOLLOW_UP_KIND_LABEL: Record<string, string> = {
+  FIRST_MEETING: "İlk görüşme",
+  DEVICE_TRIAL: "Cihaz denemesi",
+  DEVICE_DELIVERY: "Cihaz teslimi",
+  CHECKUP: "Kontrol randevusu",
+  MAINTENANCE: "Bakım",
+  SERVICE: "Teknik servis",
+  WARRANTY: "Garanti takibi",
+  SATISFACTION: "Memnuniyet görüşmesi",
+  PAYMENT: "Ödeme takibi",
+  VISIT: "Ziyaret",
+  OTHER: "Diğer",
+};
+export const MESSAGE_STATUS_LABEL: Record<string, string> = {
+  PENDING: "Bekliyor",
+  SENDING: "Gönderiliyor",
+  SENT: "Gönderildi",
+  DELIVERED: "Teslim edildi",
+  FAILED: "Başarısız",
+  CANCELLED: "İptal edildi",
+};
+export const CHANNEL_LABEL: Record<string, string> = {
+  SMS: "SMS",
+  WHATSAPP: "WhatsApp",
+};
+export const CUSTOMER_MOVE_LABEL: Record<string, string> = {
+  CASH_SALE: "Nakit satış",
+  CARD_SALE: "Kartlı satış",
+  BANK_SALE: "Havale/EFT satış",
+  CREDIT_SALE: "Veresiye satış",
+  MIXED_SALE: "Karma ödemeli satış",
+  ORDER: "Web siparişi",
+  COLLECTION: "Tahsilat",
+  PAYMENT: "Ödeme",
+  SALE_RETURN: "Satış iadesi",
+  REFUND: "Para iadesi",
+  DEBIT_ADJUSTMENT: "Borç düzeltme",
+  CREDIT_ADJUSTMENT: "Alacak düzeltme",
+  REVERSAL: "Ters kayıt",
+};
+export const CUSTOMER_EVENT_LABEL: Record<string, string> = {
+  CREATED: "Müşteri kaydı",
+  POS_SALE: "Kasa satışı",
+  POS_RETURN: "Satış iadesi",
+  SALE: "Satış",
+  ORDER: "Web siparişi",
+  COLLECTION: "Tahsilat",
+  COLLECTION_REVERSED: "Geri alınan tahsilat",
+  DEVICE: "Cihaz eklendi",
+  DEVICE_STATUS: "Cihaz durumu",
+  FOLLOW_UP: "Takip planlandı",
+  FOLLOW_UP_DONE: "Takip yapıldı",
+  FOLLOW_UP_CANCELLED: "Takip iptal edildi",
+  NOTE: "Not",
+  DOCUMENT: "Belge",
+  MESSAGE: "Mesaj",
+};

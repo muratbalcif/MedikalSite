@@ -18,6 +18,7 @@ import { CategoriesModule } from './modules/categories/categories.module';
 import { CouponsModule } from './modules/coupons/coupons.module';
 import { AdminCustomersModule } from './modules/customers/admin-customers.module';
 import { CustomersModule } from './modules/customers/customers.module';
+import { CrmModule } from './modules/crm/crm.module';
 import { FavoritesModule } from './modules/favorites/favorites.module';
 import { HealthModule } from './modules/health/health.module';
 import { HomepageModule } from './modules/homepage/homepage.module';
@@ -78,6 +79,7 @@ import { EnvironmentVariables } from './config/env.validation';
     PrismaModule,
     UsersModule,
     CustomersModule,
+    CrmModule,
     AdminCustomersModule,
     AdminModule,
     AdminRbacModule,

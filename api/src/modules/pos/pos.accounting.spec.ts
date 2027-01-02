@@ -39,6 +39,9 @@ describe('PosService accounting (Phase 2)', () => {
 
   const accounting = {
     assertCreditLimitAllows: jest.fn().mockResolvedValue(undefined),
+    creditTerms: jest
+      .fn()
+      .mockResolvedValue({ allowCredit: true, paymentTermDays: 0 }),
     recordIfAbsent: jest.fn().mockResolvedValue({
       created: true,
       balanceAfter: '0.00',

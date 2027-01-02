@@ -156,6 +156,37 @@ export interface CreatePosSaleRequest {
   cartDiscountAmount?: number;
   cartDiscountPercent?: number;
   note?: string;
+  /** Of the part on account; without it the terms of the customer count. */
+  dueDate?: string;
+}
+
+export type CollectionMethod = "CASH" | "CREDIT_CARD" | "HAVALE" | "EFT";
+
+/** GET /pos/customers/:id/account */
+export interface CustomerAccount {
+  balance: string;
+  overdue: string;
+  allowCredit: boolean;
+  creditLimit: string | null;
+  creditLeft: string | null;
+  debts: Array<{
+    debtId: string | null;
+    installmentId: string | null;
+    position: number | null;
+    count: number | null;
+    label: string;
+    dueDate: string | null;
+    open: string;
+    status: "PENDING" | "PARTIAL" | "PAID" | "OVERDUE";
+  }>;
+}
+
+export interface CollectPaymentRequest {
+  requestId: string;
+  registerId: string;
+  amount: string;
+  method: CollectionMethod;
+  description?: string;
 }
 
 /** Row of GET /admin/pos/sales. */

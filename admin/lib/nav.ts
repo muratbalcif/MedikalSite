@@ -29,6 +29,14 @@ const purchasingItem = (path: string, label: string, permission: string) => ({
   notForCashier: true,
 });
 
+const crmItem = (path: string, label: string, permission: string) => ({
+  href: `/crm${path}`,
+  label,
+  permission,
+  group: "Müşteri Yönetimi",
+  notForCashier: true,
+});
+
 const stockItem = (path: string, label: string, permission: string) => ({
   href: `/inventory${path}`,
   label,
@@ -136,6 +144,21 @@ export const NAV_ITEMS: NavItem[] = [
   purchasingItem("/accounts", "Cari Hesaplar", "supplier.read"),
   purchasingItem("/statement", "Cari Ekstre", "supplier.read"),
   purchasingItem("/reports", "Satın Alma Raporları", "supplier.report"),
+  crmItem("", "CRM Genel Bakış", "customer.read"),
+  crmItem("/customers", "Müşteriler", "customer.read"),
+  crmItem("/customers/new", "Yeni Müşteri", "customer.update"),
+  crmItem("/follow-ups", "Müşteri Takipleri", "customer.followup"),
+  crmItem("/devices", "Cihaz Takibi", "customer.device.read"),
+  crmItem("/appointments", "Randevular", "customer.appointment"),
+  crmItem("/accounts", "Müşteri Cari Hesapları", "customer.statement"),
+  crmItem("/payments", "Tahsilatlar", "customer.statement"),
+  crmItem("/credit-sales", "Veresiye Satışlar", "customer.statement"),
+  crmItem("/installments", "Taksit Takibi", "customer.statement"),
+  crmItem("/overdue", "Gecikmiş Borçlar", "customer.statement"),
+  crmItem("/messages", "Mesaj Merkezi", "message.send"),
+  crmItem("/templates", "Mesaj Şablonları", "message.read"),
+  crmItem("/message-history", "Mesaj Geçmişi", "message.read"),
+  crmItem("/reports", "Müşteri Raporları", "customer.report"),
   { href: "/pricing", label: "Fiyatlandırma", permission: "pricing.read" },
   { href: "/orders", label: "Siparişler", permission: "order.read" },
   { href: "/sales", label: "Satışlar", permission: "sale.read" },
@@ -145,7 +168,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/pos/sales", label: "POS · Satışlar", permission: "pos.read" },
   { href: "/pos/reports", label: "POS · Raporlar", permission: "pos.register" },
   { href: "/invoices", label: "Faturalar", permission: "invoice.read" },
-  { href: "/customers", label: "Müşteriler", permission: "customer.read" },
+  { href: "/customers", label: "Üyelik ve Aktarım", permission: "customer.read" },
   { href: "/payments", label: "Ödemeler", permission: "payment.read" },
   {
     href: "/bank-accounts",
@@ -160,7 +183,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/accounting", label: "Cari Hesap", permission: "accounting.read" },
   {
     href: "/collections",
-    label: "Tahsilatlar",
+    label: "Havale Tahsilatları",
     permission: "accounting.read",
   },
   {

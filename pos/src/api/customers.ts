@@ -1,6 +1,12 @@
 import type { SelectedCustomer } from "../store/pos-store";
 import { posRequest } from "./http";
-import type { CustomerDetail, CustomerListItem, Paginated } from "../types/api";
+import type {
+  CollectPaymentRequest,
+  CustomerAccount,
+  CustomerDetail,
+  CustomerListItem,
+  Paginated,
+} from "../types/api";
 
 export function searchCustomers(
   search: string,
@@ -19,6 +25,22 @@ export function searchCustomers(
 
 export function getCustomerDetail(id: string): Promise<CustomerDetail> {
   return posRequest<CustomerDetail>(`/admin/customers/${id}`);
+}
+
+export function getCustomerAccount(id: string): Promise<CustomerAccount> {
+  return posRequest<CustomerAccount>(`/pos/customers/${id}/account`);
+}
+
+/** The same `requestId` is recorded once, so it can be sent again. */
+export function collectPayment(
+  id: string,
+  body: CollectPaymentRequest,
+): Promise<{ code: string; balance: string; onAccount: string }> {
+  return posRequest(`/pos/customers/${id}/payments`, {
+    method: "POST",
+    body,
+    signal: AbortSignal.timeout(30_000),
+  });
 }
 
 export async function getSelectedCustomer(

@@ -10,6 +10,7 @@ describe('AccountingService', () => {
       count: jest.fn(),
       findMany: jest.fn(),
     },
+    customerProfile: { findUnique: jest.fn().mockResolvedValue(null) },
     corporateCustomer: {
       findUnique: jest.fn(),
     },

@@ -13,6 +13,7 @@ import {
   ORDER_MANAGER_PERMISSION_CODES,
   POS_CASHIER_PERMISSION_CODES,
   PRODUCT_MANAGER_PERMISSION_CODES,
+  SALES_PERMISSION_CODES,
   STOCK_MANAGER_PERMISSION_CODES,
 } from '../src/modules/admin/constants/permissions';
 import { ensureBaseCategories } from '../src/modules/imports/external-catalog';
@@ -107,6 +108,11 @@ async function ensureRbacCatalog(): Promise<void> {
   await assignRolePermissions(
     AdminRoleCode.POS_CASHIER,
     POS_CASHIER_PERMISSION_CODES,
+    permissionByCode,
+  );
+  await assignRolePermissions(
+    AdminRoleCode.SALES,
+    SALES_PERMISSION_CODES,
     permissionByCode,
   );
 }

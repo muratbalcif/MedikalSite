@@ -1,7 +1,7 @@
 import { ConflictException } from '@nestjs/common';
 import { Prisma, SupplierTransactionType } from '@prisma/client';
 
-const code = (prefix: string, number: number, width = 6) =>
+export const code = (prefix: string, number: number, width = 6) =>
   `${prefix}-${String(number).padStart(width, '0')}`;
 export const supplierCode = (number: number) => code('TED', number, 5);
 export const paymentCode = (number: number) => code('TOD', number);

@@ -8,6 +8,7 @@ import {
   ORDER_MANAGER_PERMISSION_CODES,
   POS_CASHIER_PERMISSION_CODES,
   PRODUCT_MANAGER_PERMISSION_CODES,
+  SALES_PERMISSION_CODES,
   STOCK_MANAGER_PERMISSION_CODES,
 } from './constants/permissions';
 
@@ -247,6 +248,30 @@ export class AdminService {
         },
       });
     }
+
+    const sales = await this.prisma.adminRole.findUniqueOrThrow({
+      where: { code: AdminRoleCode.SALES },
+    });
+
+    for (const code of SALES_PERMISSION_CODES) {
+      const permission = permissionByCode.get(code);
+      if (!permission) {
+        continue;
+      }
+      await this.prisma.adminRolePermission.upsert({
+        where: {
+          roleId_permissionId: {
+            roleId: sales.id,
+            permissionId: permission.id,
+          },
+        },
+        update: {},
+        create: {
+          roleId: sales.id,
+          permissionId: permission.id,
+        },
+      });
+    }
   }
 
   async createAdminUser(input: {
@@ -255,7 +280,13 @@ export class AdminService {
     lastName: string;
     passwordHash: string;
     roleCode: AdminRoleCode;
-  }): Promise<{ userId: string; email: string; firstName: string; lastName: string; roles: string[] }> {
+  }): Promise<{
+    userId: string;
+    email: string;
+    firstName: string;
+    lastName: string;
+    roles: string[];
+  }> {
     const role = await this.prisma.adminRole.findUniqueOrThrow({
       where: { code: input.roleCode },
     });
@@ -289,7 +320,10 @@ export class AdminService {
     };
   }
 
-  async updatePasswordHash(userId: string, passwordHash: string): Promise<void> {
+  async updatePasswordHash(
+    userId: string,
+    passwordHash: string,
+  ): Promise<void> {
     await this.prisma.user.update({
       where: { id: userId },
       data: { passwordHash },

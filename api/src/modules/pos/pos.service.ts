@@ -467,6 +467,7 @@ export class PosService {
 
     const customerId = dto.customerId ?? null;
     let customerContext: { customerId?: string; userType?: UserType } = {};
+    let termDays = 0;
     if (customerId) {
       const customer = await this.prisma.user.findUnique({
         where: { id: customerId },
@@ -474,11 +475,14 @@ export class PosService {
           id: true,
           userType: true,
           status: true,
-          corporateCustomer: { select: { allowCredit: true } },
+          profile: { select: { archivedAt: true } },
         },
       });
       if (!customer || customer.status !== 'ACTIVE') {
         throw new NotFoundException('Müşteri bulunamadı');
+      }
+      if (customer.profile?.archivedAt) {
+        throw new BadRequestException('Arşivdeki müşteriye satış yapılamaz');
       }
       customerContext = {
         customerId: customer.id,
@@ -488,10 +492,14 @@ export class PosService {
       const wantsOnAccount = dto.payments.some(
         (p) => p.method === PosPaymentMethod.ON_ACCOUNT,
       );
-      if (wantsOnAccount && !customer.corporateCustomer?.allowCredit) {
-        throw new BadRequestException(
-          'Bu müşteri için açık hesap (cari) satışına izin yok',
-        );
+      if (wantsOnAccount) {
+        const terms = await this.accounting.creditTerms(customerId);
+        if (!terms?.allowCredit) {
+          throw new BadRequestException(
+            'Bu müşteri için açık hesap (cari) satışına izin yok',
+          );
+        }
+        termDays = terms.paymentTermDays;
       }
     } else {
       const wantsOnAccount = dto.payments.some(
@@ -700,6 +708,9 @@ export class PosService {
             referenceType: 'POS_SALE',
             referenceId: created.id,
             createdBy: actor.id,
+            dueDate: onAccountTotal.isZero()
+              ? null
+              : this.dueDate(dto.dueDate, termDays),
           });
 
           for (const payment of created.payments) {
@@ -758,6 +769,22 @@ export class PosService {
       sale,
       await this.optionalAccountSnapshot(sale.customerId),
     );
+  }
+
+  /** Given day, else the days of the customer; null: no due date. */
+  private dueDate(given: string | undefined, termDays: number): Date | null {
+    const today = new Intl.DateTimeFormat('en-CA', {
+      timeZone: this.timezone(),
+    }).format(new Date());
+    if (given) {
+      if (given < today) {
+        throw new BadRequestException('Vade tarihi geçmiş bir gün olamaz');
+      }
+      return new Date(given);
+    }
+    return termDays > 0
+      ? new Date(new Date(today).getTime() + termDays * 86_400_000)
+      : null;
   }
 
   private async optionalAccountSnapshot(

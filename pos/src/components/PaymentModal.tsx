@@ -19,6 +19,7 @@ type Draft = { method: PosPaymentMethod; amount: string };
 export function PaymentModal({
   total,
   hasCustomer,
+  allowCredit = true,
   method = "CASH",
   submitting,
   onClose,
@@ -26,18 +27,29 @@ export function PaymentModal({
 }: {
   total: string;
   hasCustomer: boolean;
+  /** False: this customer may not buy on account. */
+  allowCredit?: boolean;
   /** Starts with the whole total on this method. */
   method?: PosPaymentMethod;
   submitting: boolean;
   onClose: () => void;
   onConfirm: (
     payments: Array<{ method: PosPaymentMethod; amount: number }>,
+    dueDate?: string,
   ) => void;
 }) {
   const [drafts, setDrafts] = useState<Draft[]>([
     { method, amount: total },
   ]);
+  const [dueDate, setDueDate] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const onAccount = drafts.some((d) => d.method === "ON_ACCOUNT");
+
+  function creditProblem(method: PosPaymentMethod): string | null {
+    if (method !== "ON_ACCOUNT") return null;
+    if (!hasCustomer) return "Veresiye için müşteri seçimi zorunlu";
+    return allowCredit ? null : "Bu müşteriye veresiye satış kapalı";
+  }
 
   const paid = useMemo(
     () => sumAmounts(drafts.map((d) => d.amount || 0)),
@@ -46,11 +58,9 @@ export function PaymentModal({
   const remaining = money(total).sub(money(paid)).toFixed(2);
 
   function setSingle(method: PosPaymentMethod) {
-    if (method === "ON_ACCOUNT" && !hasCustomer) {
-      setError("Veresiye için müşteri seçimi zorunlu");
-      return;
-    }
-    setError(null);
+    const problem = creditProblem(method);
+    setError(problem);
+    if (problem) return;
     setDrafts([{ method, amount: total }]);
   }
 
@@ -61,19 +71,18 @@ export function PaymentModal({
   }
 
   function addSplit(method: PosPaymentMethod) {
-    if (method === "ON_ACCOUNT" && !hasCustomer) {
-      setError("Veresiye için müşteri seçimi zorunlu");
-      return;
-    }
-    setError(null);
+    const problem = creditProblem(method);
+    setError(problem);
+    if (problem) return;
     const rem = money(remaining);
     if (rem.lessThanOrEqualTo(0)) return;
     setDrafts((prev) => [...prev, { method, amount: rem.toFixed(2) }]);
   }
 
   function confirm() {
-    if (drafts.some((d) => d.method === "ON_ACCOUNT") && !hasCustomer) {
-      setError("Veresiye için müşteri seçimi zorunlu");
+    const problem = onAccount ? creditProblem("ON_ACCOUNT") : null;
+    if (problem) {
+      setError(problem);
       return;
     }
     if (drafts.some((d) => money(d.amount || 0).decimalPlaces() > 2)) {
@@ -93,6 +102,7 @@ export function PaymentModal({
         method: d.method,
         amount: money(d.amount).toNumber(),
       })),
+      (onAccount && dueDate) || undefined,
     );
   }
 
@@ -183,6 +193,23 @@ export function PaymentModal({
           ))}
         </div>
       </div>
+
+      {onAccount ? (
+        <label className="mt-4 flex flex-wrap items-center gap-2 text-sm">
+          Veresiye vadesi
+          <input
+            type="date"
+            disabled={submitting}
+            value={dueDate}
+            min={new Date().toLocaleDateString("en-CA")}
+            onChange={(e) => setDueDate(e.target.value)}
+            className="rounded-xl border border-[var(--border)] px-3 py-2"
+          />
+          <span className="text-slate-600">
+            Boşsa müşterinin vade günü kullanılır.
+          </span>
+        </label>
+      ) : null}
 
       <div className="mt-4 flex justify-between text-sm">
         <span>Ödenen: {formatTry(paid)}</span>

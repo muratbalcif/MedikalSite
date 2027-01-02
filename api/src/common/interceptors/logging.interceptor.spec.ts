@@ -16,7 +16,7 @@ describe('LoggingInterceptor', () => {
     const request = {
       requestId: 'req-abc-12345678',
       method: 'GET',
-      originalUrl: '/api/v1/health/live',
+      originalUrl: '/api/v1/health/live?phone=05321112233',
     } as RequestWithId;
     const context = {
       switchToHttp: () => ({
@@ -31,5 +31,7 @@ describe('LoggingInterceptor', () => {
 
     spy.mockRestore();
     expect(logs.some((line) => line.includes('req-abc-12345678'))).toBe(true);
+    expect(logs.join()).toContain('/api/v1/health/live');
+    expect(logs.join()).not.toContain('0532');
   });
 });

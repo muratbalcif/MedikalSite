@@ -77,6 +77,9 @@ export const envValidationSchema = Joi.object({
   AUTH_THROTTLE_LIMIT: Joi.number().integer().min(3).default(10),
   BACKUP_RETENTION_DAYS: Joi.number().integer().min(1).max(365).default(14),
   BUSINESS_TIMEZONE: Joi.string().default('Europe/Istanbul'),
+  // No real company is connected yet; 'mock' sends nothing and never runs in production.
+  MESSAGE_SMS_PROVIDER: Joi.string().valid('none', 'mock').default('none'),
+  MESSAGE_WHATSAPP_PROVIDER: Joi.string().valid('none', 'mock').default('none'),
   // KolayBi e-document (optional until invoices module is enabled)
   KOLAYBI_API_BASE_URL: Joi.string().uri().allow('').optional(),
   KOLAYBI_API_KEY: Joi.string().allow('').optional(),
@@ -132,6 +135,8 @@ export interface EnvironmentVariables {
   AUTH_THROTTLE_LIMIT?: number;
   BACKUP_RETENTION_DAYS?: number;
   BUSINESS_TIMEZONE?: string;
+  MESSAGE_SMS_PROVIDER?: string;
+  MESSAGE_WHATSAPP_PROVIDER?: string;
   KOLAYBI_API_BASE_URL?: string;
   KOLAYBI_API_KEY?: string;
   KOLAYBI_CHANNEL?: string;

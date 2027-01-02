@@ -18,3 +18,9 @@ export function canRefund(user: AuthUser | null): boolean {
   if (user.roles.includes("SUPER_ADMIN")) return true;
   return user.permissions.includes("pos.refund");
 }
+
+export function canCollect(user: AuthUser | null): boolean {
+  if (!user) return false;
+  if (user.roles.includes("SUPER_ADMIN")) return true;
+  return user.permissions.includes("customer.payment");
+}

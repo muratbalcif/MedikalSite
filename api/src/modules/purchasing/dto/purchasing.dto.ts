@@ -36,7 +36,7 @@ import {
 import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
 
 /** Money travels as text, so no float touches it. */
-const Money = () =>
+export const Money = () =>
   applyDecorators(
     ApiProperty({ example: '1250.50', type: String }),
     IsString(),
@@ -45,7 +45,7 @@ const Money = () =>
     }),
     Matches(/[1-9]/, { message: 'Tutar sıfırdan büyük olmalı' }),
   );
-const Rate = () =>
+export const Rate = () =>
   applyDecorators(
     ApiProperty({ example: '20', type: String }),
     IsString(),
@@ -53,12 +53,12 @@ const Rate = () =>
       message: 'Oran 0 ile 100 arasında olmalı',
     }),
   );
-const Day = () =>
+export const Day = () =>
   applyDecorators(
     Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'Tarih geçersiz' }),
     IsDateString({ strict: true }, { message: 'Tarih geçersiz' }),
   );
-const Text = (max: number) =>
+export const Text = (max: number) =>
   applyDecorators(
     ApiPropertyOptional(),
     IsOptional(),

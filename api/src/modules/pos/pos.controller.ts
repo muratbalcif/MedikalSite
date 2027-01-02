@@ -18,6 +18,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { Request } from 'express';
+import { omit } from '../../common/utils/omit.util';
 import { Permissions } from '../admin/decorators/permissions.decorator';
 import { PermissionsGuard } from '../admin/guards/permissions.guard';
 import { JwtAccessGuard } from '../auth/guards/jwt-access.guard';
@@ -33,6 +34,8 @@ import {
   PosRegisterDto,
   PosSaleResponseDto,
 } from './dto/pos.dto';
+import { CustomerAccountsService } from '../crm/customer-accounts.service';
+import { PosCollectDto } from '../crm/dto/accounts.dto';
 import { StockAccessService } from '../inventory/stock-access.service';
 import { CreatePosReturnDto, PosReturnResponseDto } from './dto/pos-phase5.dto';
 import { PosReturnService } from './pos-return.service';
@@ -47,7 +50,30 @@ export class PosController {
     private readonly posService: PosService,
     private readonly posReturns: PosReturnService,
     private readonly access: StockAccessService,
+    private readonly accounts: CustomerAccountsService,
   ) {}
+
+  @Get('customers/:id/account')
+  @Permissions('pos.sell')
+  @ApiOperation({ summary: 'Seçilen müşterinin bakiyesi ve açık borçları' })
+  async customerAccount(@Param('id', ParseUUIDPipe) id: string) {
+    return omit(
+      await this.accounts.summary(id),
+      'totalSales',
+      'totalCollected',
+    );
+  }
+
+  @Post('customers/:id/payments')
+  @Permissions('customer.payment')
+  @ApiOperation({ summary: 'Kasada tahsilat; aynı requestId bir kez işlenir' })
+  collect(
+    @Req() request: Request & { user: AuthenticatedUser },
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: PosCollectDto,
+  ) {
+    return this.accounts.collect(id, dto, request.user);
+  }
 
   @Get('registers')
   @Permissions('pos.read')

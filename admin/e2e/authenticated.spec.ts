@@ -39,7 +39,7 @@ test.describe("Admin authenticated flows", () => {
     await expect(page.getByText(/Merhaba,/)).toBeVisible();
     await expect(page.getByText("SUPER_ADMIN")).toBeVisible();
 
-    await page.getByRole("link", { name: "Müşteriler" }).click();
+    await page.getByRole("link", { name: "Üyelik ve Aktarım" }).click();
     await expect(page).toHaveURL(/customers/);
     await expect(
       page.getByRole("main").getByRole("heading", { name: "Müşteriler" }),
