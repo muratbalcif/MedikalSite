@@ -6,7 +6,7 @@ Canlı sunucuya ve canlı veritabanına dokunulmadı. Migration çalıştırılm
 ## Durum
 
 Kod tamam; birim testleri, tip denetimi ve derlemeler geçiyor.
-**Gerçek PostgreSQL üzerinde deneme yapılmadı**, çünkü yerelde de migration çalıştırılmaması istendi. Eş zamanlı satış, iki aşamalı iade ve kasiyer ayrımı için `api/test/pos-sale.e2e-spec.ts` yazıldı. Bu test henüz hiç çalışmadı; dal gönderilip PR açıldığında CI'da çalışır. Birleştirmeden önce bu testin geçtiği görülmelidir.
+**Gerçek PostgreSQL üzerinde deneme yapılmadı**, çünkü yerelde de migration çalıştırılmaması istendi. Eş zamanlı satış, iki aşamalı iade ve kasiyer ayrımı için `api/test/pos-sale.e2e-spec.ts` yazıldı. Bu test henüz hiç çalışmadı. GitHub'daki API CI ve Admin CI iş akışları kapalı olduğu için PR açılınca da kendiliğinden çalışmaz.
 
 ## Geliştirilen özellikler
 
@@ -120,6 +120,6 @@ Ekran, tarayıcıda 1366×768, 1024×768 ve 800×1280 boyutlarında, depo dış�
 
 Faz 3'e başlanmadı. Kapsam ve sıra için [POS_ANALYSIS_REPORT.md](./POS_ANALYSIS_REPORT.md) geçerlidir. Öncesinde:
 
-1. CI'da e2e testlerinin geçtiğini görmek.
+1. e2e testlerini canlı olmayan bir PostgreSQL üzerinde çalıştırıp geçtiğini görmek (API CI iş akışı kapalı).
 2. Windows bilgisayarda ve tablette gerçek okuyucuyla kısa bir deneme.
 3. API'yi, ardından Admin ve POS'u yayınlamak (ayrı onayla).
