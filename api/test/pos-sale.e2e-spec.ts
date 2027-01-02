@@ -121,6 +121,7 @@ describe('POS sale (e2e)', () => {
       await prisma.posSale.deleteMany({ where: sale });
       await prisma.posRegister.delete({ where: { id: registerId } });
       await prisma.inventoryTransaction.deleteMany({ where: { productId } });
+      await prisma.inventory.deleteMany({ where: { productId } });
       await prisma.product.delete({ where: { id: productId } });
       await prisma.brand.deleteMany({ where: { slug: `brand-pos-${suffix}` } });
       await prisma.category.deleteMany({

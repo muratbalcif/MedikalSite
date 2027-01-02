@@ -47,6 +47,21 @@ export async function defaultWarehouseId(
   return warehouse?.id ?? FIRST_WAREHOUSE_ID;
 }
 
+/**
+ * Every transaction that changes stock of several products takes them in this
+ * order. Otherwise two of them can wait for each other's rows (deadlock).
+ */
+export const STOCK_LOCK_ORDER = {
+  productId: 'asc',
+} satisfies Prisma.OrderItemOrderByWithRelationInput;
+
+export const inLockOrder = <T extends { productId: string | null }>(
+  rows: T[],
+): T[] =>
+  [...rows].sort((a, b) =>
+    (a.productId ?? '') < (b.productId ?? '') ? -1 : 1,
+  );
+
 /** Relation filter: the stock the web store sells. */
 export const WEB_STOCK = {
   where: { warehouse: { isDefault: true } },

@@ -112,6 +112,7 @@ function fakeDatabase() {
       aggregate: () => Promise.resolve({ _count: 0, _sum: {} }),
     },
     $queryRaw: () => Promise.resolve([]),
+    $executeRaw: () => Promise.resolve(0),
     $transaction: async (run: (tx: unknown) => Promise<unknown>) => {
       const before = structuredClone(db);
       try {

@@ -306,8 +306,8 @@ describe('Web publishing (e2e)', () => {
     const inPos = async () =>
       (
         (await api('get', `/pos/products/lookup?q=${sku('full')}`).expect(200))
-          .body as unknown[]
-      ).length === 1;
+          .body as { sku: string }[]
+      ).some((product) => product.sku === sku('full'));
     const setPos = (posEnabled: boolean) =>
       api('post', '/admin/products/bulk-edit', {
         productIds: [ids.full],

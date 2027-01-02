@@ -201,13 +201,18 @@ describe('Security hardening (e2e)', () => {
       .expect(200);
     paymentAId = (payment.body as { id: string }).id;
 
-    const bank = await prisma.companyBankAccount.findFirst({
-      where: { active: true },
-      select: { id: true },
-    });
-    if (!bank) {
-      throw new Error('No active company bank account for security e2e');
-    }
+    const bank =
+      (await prisma.companyBankAccount.findFirst({
+        where: { active: true },
+        select: { id: true },
+      })) ??
+      (await prisma.companyBankAccount.create({
+        data: {
+          bankName: `Security Bank ${suffix}`,
+          accountName: 'Test',
+          iban: `TR44${String(suffix).padStart(22, '0')}`,
+        },
+      }));
     bankAccountId = bank.id;
 
     const transfer = await request(app.getHttpServer())

@@ -18,6 +18,7 @@ import { AuditService } from '../audit/audit.service';
 import { AuthenticatedUser } from '../auth/types/authenticated-user.type';
 import {
   FIRST_WAREHOUSE_ID,
+  inLockOrder,
   InventoryService,
 } from '../inventory/inventory.service';
 import { AccountingService } from '../payments/accounting.service';
@@ -233,7 +234,7 @@ export class PosReturnService {
           include: returnInclude,
         });
 
-        for (const ri of createdReturn.items) {
+        for (const ri of inLockOrder(createdReturn.items)) {
           if (!ri.productId || !ri.restocked) continue;
           await this.inventory.commitReturnInTransaction(
             tx,

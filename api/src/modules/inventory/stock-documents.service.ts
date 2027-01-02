@@ -28,7 +28,11 @@ import {
   TransferListQueryDto,
   UpdateTransferDto,
 } from './dto/stock.dto';
-import { InventoryService, MovementOptions } from './inventory.service';
+import {
+  inLockOrder,
+  InventoryService,
+  MovementOptions,
+} from './inventory.service';
 import { StockAccessService } from './stock-access.service';
 
 const warehouseName = { select: { id: true, name: true, code: true } } as const;
@@ -43,9 +47,6 @@ const transferInclude = {
 
 /** A count or transfer may hold many products. */
 const LONG = { timeout: 120_000, maxWait: 10_000 };
-
-const byProduct = <T extends { productId: string }>(rows: T[]): T[] =>
-  [...rows].sort((a, b) => (a.productId < b.productId ? -1 : 1));
 
 export const transferNumber = (number: number) =>
   `TR-${String(number).padStart(6, '0')}`;
@@ -101,6 +102,8 @@ export class StockDocumentsService {
     const ids = dto.items.map((item) => item.productId);
     await this.tellWaiting(ids, () =>
       this.prisma.$transaction(async (tx) => {
+        // Of two equal requests at once the second waits and finds the first.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${dto.requestId}))`;
         const done = await tx.inventoryTransaction.findMany({
           where: reference,
           select: {
@@ -130,7 +133,7 @@ export class StockDocumentsService {
         }
         await this.warehouse(tx, dto.warehouseId, sign > 0);
         const names = await this.names(tx, ids);
-        for (const line of byProduct(dto.items)) {
+        for (const line of inLockOrder(dto.items)) {
           await this.move(
             tx,
             line.productId,
@@ -380,7 +383,7 @@ export class StockDocumentsService {
             const { sourceWarehouseId: from, targetWarehouseId: to } = transfer;
             await this.warehouse(tx, to, true);
             const number = transferNumber(transfer.number);
-            for (const item of byProduct(transfer.items)) {
+            for (const item of inLockOrder(transfer.items)) {
               // One lock order, so opposite transfers cannot block each other.
               for (const warehouseId of [from, to].sort()) {
                 await this.inventory.lockForChange(tx, item.productId, {
@@ -622,7 +625,7 @@ export class StockDocumentsService {
         countedQuantity: number;
         difference: number;
       }[] = [];
-      for (const { productId, countedQuantity } of byProduct(dto.items)) {
+      for (const { productId, countedQuantity } of inLockOrder(dto.items)) {
         // Locked, so no sale slips between reading the stock and the difference.
         const stock = await this.inventory.lockForChange(tx, productId, {
           warehouseId: count.warehouseId,
@@ -663,7 +666,7 @@ export class StockDocumentsService {
           if (!items.length) {
             throw new BadRequestException('Henüz hiçbir ürün sayılmadı');
           }
-          for (const item of byProduct(items)) {
+          for (const item of inLockOrder(items)) {
             if (!item.difference) continue;
             await this.move(
               tx,

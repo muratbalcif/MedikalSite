@@ -12,7 +12,10 @@ import {
   Prisma,
   ShippingStatus,
 } from '@prisma/client';
-import { InventoryService } from '../inventory/inventory.service';
+import {
+  InventoryService,
+  STOCK_LOCK_ORDER,
+} from '../inventory/inventory.service';
 import { AccountingService } from '../payments/accounting.service';
 
 const ALLOWED_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
@@ -234,6 +237,7 @@ export class OrderStatusService {
   ): Promise<void> {
     const items = await tx.orderItem.findMany({
       where: { orderId, productId: { not: null } },
+      orderBy: STOCK_LOCK_ORDER,
     });
 
     for (const item of items) {
@@ -292,6 +296,7 @@ export class OrderStatusService {
   ): Promise<void> {
     const items = await tx.orderItem.findMany({
       where: { orderId, productId: { not: null } },
+      orderBy: STOCK_LOCK_ORDER,
     });
 
     for (const item of items) {
@@ -361,6 +366,7 @@ export class OrderStatusService {
   ): Promise<void> {
     const items = await tx.orderItem.findMany({
       where: { orderId, productId: { not: null } },
+      orderBy: STOCK_LOCK_ORDER,
     });
 
     for (const item of items) {

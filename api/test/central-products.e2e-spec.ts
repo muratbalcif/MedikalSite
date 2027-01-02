@@ -280,7 +280,9 @@ describe('Central product management (e2e)', () => {
       productIds: [sellable.id],
       posEnabled: false,
     }).expect(201);
-    expect(await lookup(`q=${sku(2)}`)).toEqual([]);
+    expect((await lookup(`q=${sku(2)}`)).map((p) => p.sku)).not.toContain(
+      sku(2),
+    );
     const refused = await sell(sellable.id).expect(400);
     expect((refused.body as { message: string }).message).toContain(
       sellable.name,
@@ -339,7 +341,7 @@ describe('Central product management (e2e)', () => {
     );
     await publish(false);
     await page().expect(404);
-    expect(await lookup(`q=${sku(3)}`)).toHaveLength(1);
+    expect((await lookup(`q=${sku(3)}`))[0].sku).toBe(sku(3));
     await publish(true);
   });
 

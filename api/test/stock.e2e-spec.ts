@@ -212,6 +212,15 @@ describe('Warehouses and stock (e2e)', () => {
     await sell(2, `w-${suffix}`).expect(201);
     expect([await stock(a), await stock(b)]).toEqual([3, 5]);
     await sell(4, `w2-${suffix}`).expect(409);
+    await call('post', '/pos/sales', 'cashier')
+      .send({
+        registerId,
+        warehouseId: b,
+        items: [{ productId, quantity: 1 }],
+        payments: [{ method: 'CASH', amount: 100 }],
+      })
+      .expect(403);
+    expect(await stock(b)).toBe(5);
 
     // The register moves; the goods still go back to where they came from.
     await prisma.posRegister.update({

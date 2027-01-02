@@ -24,6 +24,7 @@ import {
   InventoryService,
   WEB_STOCK,
   defaultWarehouseId,
+  inLockOrder,
 } from '../inventory/inventory.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -433,7 +434,13 @@ export class ImportsService {
           creates.map(({ row }) => row),
           adminUserId,
         );
-        for (const { row } of updates) {
+        const inOrder = inLockOrder(
+          updates.map(({ row }) => ({
+            row,
+            productId: existing.get(row.sku)!.id,
+          })),
+        );
+        for (const { row } of inOrder) {
           const product = existing.get(row.sku)!;
           if (!row.isUpdate) {
             throw new ConflictException(

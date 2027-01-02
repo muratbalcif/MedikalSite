@@ -19,7 +19,11 @@ import { sumMoney, toMoneyString } from '../../common/utils/money.util';
 import { EnvironmentVariables } from '../../config/env.validation';
 import { AuditService } from '../audit/audit.service';
 import { AuthenticatedUser } from '../auth/types/authenticated-user.type';
-import { InventoryService, WEB_STOCK } from '../inventory/inventory.service';
+import {
+  inLockOrder,
+  InventoryService,
+  WEB_STOCK,
+} from '../inventory/inventory.service';
 import { StockAccessService } from '../inventory/stock-access.service';
 import { AccountingService } from '../payments/accounting.service';
 import { PriceService } from '../pricing/pricing.service';
@@ -650,11 +654,7 @@ export class PosService {
           include: posSaleInclude,
         });
 
-        // One fixed order, so two sales cannot wait for each other's stock rows.
-        const byProduct = [...created.items].sort((a, b) =>
-          (a.productId ?? '') < (b.productId ?? '') ? -1 : 1,
-        );
-        for (const item of byProduct) {
+        for (const item of inLockOrder(created.items)) {
           if (!item.productId) continue;
           await this.inventory.sellAvailableInTransaction(
             tx,

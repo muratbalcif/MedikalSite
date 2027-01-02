@@ -446,7 +446,7 @@ model Inventory {
   id               String   @id @default(uuid()) @db.Uuid
   productId        String   @db.Uuid
   /// The default is the warehouse created by the migration.
-  warehouseId      String   @default("00000000-0000-4000-8000-000000000001") @db.Uuid
+  warehouseId      String   @default(dbgenerated("'00000000-0000-4000-8000-000000000001'::uuid")) @db.Uuid
   quantity         Int      @default(0)
   reservedQuantity Int      @default(0)
   minimumQuantity  Int      @default(0)

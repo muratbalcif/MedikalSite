@@ -1,5 +1,7 @@
 # POS Faz 3 Raporu: Stok ve Envanter
 
+> **Güncelleme (02.01.2027):** Migration ve e2e testleri daha sonra canlı olmayan bir PostgreSQL üzerinde çalıştırıldı ve geçti. Aşağıdaki "çalıştırılmadı" ifadeleri bu raporun yazıldığı ana aittir. Güncel sonuçlar: [PHASE_3_FINAL_AUDIT_REPORT.md](../PHASE_3_FINAL_AUDIT_REPORT.md).
+
 Tarih: 2 Ocak 2027. Dal: `feature/pos-phase-3-inventory` (`feature/pos-phase-2` üzerinden).
 Canlı sunucuya ve veritabanına dokunulmadı. Migration hiçbir yerde çalıştırılmadı, deploy yapılmadı.
 
