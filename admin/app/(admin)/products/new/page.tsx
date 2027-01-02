@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ModulePage } from "@/components/auth/module-page";
+import { ApiError } from "@/lib/api-client";
 import { catalogService } from "@/services/admin-api.service";
 
 function slugify(input: string): string {
@@ -45,9 +46,18 @@ export default function NewProductPage() {
     queryFn: () => catalogService.listCategories(1, 100),
   });
 
+  const nextSku = useQuery({
+    queryKey: ["admin-next-sku"],
+    queryFn: () => catalogService.nextSku(),
+    // A number kept from the previous product would already be taken.
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
+
   const [form, setForm] = useState({
     name: "",
-    sku: "",
+    /** null until the user types: the suggested code is used. */
+    sku: null as string | null,
     barcode: "",
     description: "",
     brandId: "",
@@ -58,13 +68,14 @@ export default function NewProductPage() {
     metaTitle: "",
     metaDescription: "",
   });
+  const sku = form.sku ?? nextSku.data?.sku ?? "";
   const [error, setError] = useState<string | null>(null);
 
   const createMutation = useMutation({
     mutationFn: () =>
       catalogService.createProduct({
         name: form.name,
-        sku: form.sku,
+        sku,
         barcode: form.barcode || undefined,
         description: form.description || undefined,
         brandId: form.brandId,
@@ -78,7 +89,15 @@ export default function NewProductPage() {
     onSuccess: (product) => {
       router.push(`/products/${product.id}`);
     },
-    onError: (err: Error) => setError(err.message),
+    onError: (err: Error) => {
+      const taken = err instanceof ApiError && err.status === 409 && /SKU/.test(err.message);
+      if (taken && form.sku === null) {
+        void nextSku.refetch();
+        setError("Bu SKU az önce başka bir ürüne verildi. Yeni numara alındı, tekrar kaydedin.");
+        return;
+      }
+      setError(taken ? "Bu SKU başka bir üründe kayıtlı." : err.message);
+    },
   });
 
   return (
@@ -121,7 +140,8 @@ export default function NewProductPage() {
                   setForm((f) => ({
                     ...f,
                     name,
-                    slug: f.slug ? f.slug : slugify(name),
+                    // Follows the name until it is edited by hand.
+                    slug: f.slug === slugify(f.name) ? slugify(name) : f.slug,
                   }));
                 }}
               />
@@ -132,11 +152,16 @@ export default function NewProductPage() {
                 <input
                   required
                   className="mt-1 w-full rounded-md border px-3 py-2 font-mono"
-                  value={form.sku}
+                  value={sku}
                   onChange={(e) =>
                     setForm((f) => ({ ...f, sku: e.target.value.toUpperCase() }))
                   }
                 />
+                <span className="mt-1 block text-xs text-slate-500">
+                  {nextSku.isError && form.sku === null
+                    ? "Otomatik numara alınamadı, SKU'yu elle yazın."
+                    : "Sıradaki numara otomatik gelir, isterseniz değiştirin."}
+                </span>
               </label>
               <label className="block text-sm">
                 Barkod

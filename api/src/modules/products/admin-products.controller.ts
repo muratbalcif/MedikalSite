@@ -119,6 +119,13 @@ export class AdminProductsController {
     return this.productsService.suggestSlug(query.text, query.excludeId);
   }
 
+  @Get('next-sku')
+  @Permissions('product.create')
+  @ApiOperation({ summary: 'Next free ST code for a new product' })
+  nextSku(): Promise<{ sku: string }> {
+    return this.productsService.nextSku();
+  }
+
   @Post(':id/featured')
   @Permissions('product.update')
   @ApiOperation({ summary: 'Mark product as featured / update sort' })

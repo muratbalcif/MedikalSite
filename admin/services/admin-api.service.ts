@@ -316,6 +316,9 @@ export const catalogService = {
   getProduct(id: string) {
     return apiRequest<AdminProduct>(`/admin/products/${id}`);
   },
+  nextSku() {
+    return apiRequest<{ sku: string }>("/admin/products/next-sku");
+  },
   createProduct(body: Record<string, unknown>) {
     return apiRequest<AdminProduct>("/admin/products", {
       method: "POST",
