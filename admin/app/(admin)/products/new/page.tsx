@@ -140,7 +140,8 @@ export default function NewProductPage() {
                   setForm((f) => ({
                     ...f,
                     name,
-                    slug: f.slug ? f.slug : slugify(name),
+                    // Follows the name until it is edited by hand.
+                    slug: f.slug === slugify(f.name) ? slugify(name) : f.slug,
                   }));
                 }}
               />
