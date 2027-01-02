@@ -1887,6 +1887,8 @@ export type AdminPosRegister = {
   name: string;
   code: string;
   isActive: boolean;
+  /** Null: sells from the default warehouse. */
+  warehouseId?: string | null;
   openedAt: string | null;
   closedAt: string | null;
   createdAt: string;
@@ -2100,7 +2102,12 @@ export const posAdminService = {
   listRegisters() {
     return apiRequest<AdminPosRegister[]>("/admin/pos/registers");
   },
-  createRegister(body: { name: string; code: string; isActive?: boolean }) {
+  createRegister(body: {
+    name: string;
+    code: string;
+    isActive?: boolean;
+    warehouseId?: string | null;
+  }) {
     return apiRequest<AdminPosRegister>("/admin/pos/registers", {
       method: "POST",
       body,
@@ -2108,7 +2115,12 @@ export const posAdminService = {
   },
   updateRegister(
     id: string,
-    body: { name?: string; code?: string; isActive?: boolean },
+    body: {
+      name?: string;
+      code?: string;
+      isActive?: boolean;
+      warehouseId?: string | null;
+    },
   ) {
     return apiRequest<AdminPosRegister>(`/admin/pos/registers/${id}`, {
       method: "PATCH",

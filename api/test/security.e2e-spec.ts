@@ -149,7 +149,7 @@ describe('Security hardening (e2e)', () => {
         categoryId: category.id,
         vatRate: 20,
         ...webReady,
-        inventory: {
+        inventories: {
           create: { quantity: 50, reservedQuantity: 0, minimumQuantity: 0 },
         },
         prices: {

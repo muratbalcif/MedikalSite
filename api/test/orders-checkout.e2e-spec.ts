@@ -16,6 +16,7 @@ import { AdminService } from '../src/modules/admin/admin.service';
 import { AuthService } from '../src/modules/auth/auth.service';
 import { OrderStatusService } from '../src/modules/orders/order-status.service';
 import { OrdersService } from '../src/modules/orders/orders.service';
+import { FIRST_WAREHOUSE_ID } from '../src/modules/inventory/inventory.service';
 import { PrismaService } from '../src/modules/prisma/prisma.service';
 import { webReady } from './web-ready';
 
@@ -130,7 +131,7 @@ describe('Orders & Checkout (e2e)', () => {
         categoryId: category.id,
         vatRate: 20,
         ...webReady,
-        inventory: {
+        inventories: {
           create: {
             quantity: 5,
             reservedQuantity: 0,
@@ -351,7 +352,9 @@ describe('Orders & Checkout (e2e)', () => {
     expect((cart.body as { items: unknown[] }).items).toHaveLength(0);
 
     const inventory = await prisma.inventory.findUniqueOrThrow({
-      where: { productId },
+      where: {
+        productId_warehouseId: { productId, warehouseId: FIRST_WAREHOUSE_ID },
+      },
     });
     expect(inventory.reservedQuantity).toBe(2);
 
@@ -409,7 +412,9 @@ describe('Orders & Checkout (e2e)', () => {
     expect((cancelled.body as OrderBody).status).toBe(OrderStatus.CANCELLED);
 
     const inventoryAfter = await prisma.inventory.findUniqueOrThrow({
-      where: { productId },
+      where: {
+        productId_warehouseId: { productId, warehouseId: FIRST_WAREHOUSE_ID },
+      },
     });
     expect(inventoryAfter.reservedQuantity).toBe(0);
 
@@ -459,7 +464,9 @@ describe('Orders & Checkout (e2e)', () => {
 
   it('prevents oversell under concurrent checkout', async () => {
     await prisma.inventory.update({
-      where: { productId },
+      where: {
+        productId_warehouseId: { productId, warehouseId: FIRST_WAREHOUSE_ID },
+      },
       data: { quantity: 5, reservedQuantity: 0 },
     });
 
@@ -483,7 +490,9 @@ describe('Orders & Checkout (e2e)', () => {
     expect(rejected).toHaveLength(1);
 
     const inventory = await prisma.inventory.findUniqueOrThrow({
-      where: { productId },
+      where: {
+        productId_warehouseId: { productId, warehouseId: FIRST_WAREHOUSE_ID },
+      },
     });
     expect(inventory.reservedQuantity).toBe(4);
     expect(
@@ -512,7 +521,9 @@ describe('Orders & Checkout (e2e)', () => {
 
   it('supports admin order list and status updates with RBAC', async () => {
     await prisma.inventory.update({
-      where: { productId },
+      where: {
+        productId_warehouseId: { productId, warehouseId: FIRST_WAREHOUSE_ID },
+      },
       data: { quantity: 10, reservedQuantity: 0 },
     });
     await addToCart(userAToken, 1);
@@ -560,7 +571,9 @@ describe('Orders & Checkout (e2e)', () => {
 
   it('unpaid admin CONFIRMED keeps reservation and cancel still RELEASES', async () => {
     await prisma.inventory.update({
-      where: { productId },
+      where: {
+        productId_warehouseId: { productId, warehouseId: FIRST_WAREHOUSE_ID },
+      },
       data: { quantity: 10, reservedQuantity: 0 },
     });
     await addToCart(userAToken, 1);
@@ -581,7 +594,9 @@ describe('Orders & Checkout (e2e)', () => {
       .expect(200);
 
     const reserved = await prisma.inventory.findUniqueOrThrow({
-      where: { productId },
+      where: {
+        productId_warehouseId: { productId, warehouseId: FIRST_WAREHOUSE_ID },
+      },
     });
     expect(reserved.quantity).toBe(10);
     expect(reserved.reservedQuantity).toBe(1);
@@ -601,7 +616,9 @@ describe('Orders & Checkout (e2e)', () => {
       .expect(201);
 
     const afterCancel = await prisma.inventory.findUniqueOrThrow({
-      where: { productId },
+      where: {
+        productId_warehouseId: { productId, warehouseId: FIRST_WAREHOUSE_ID },
+      },
     });
     expect(afterCancel.quantity).toBe(10);
     expect(afterCancel.reservedQuantity).toBe(0);
@@ -618,7 +635,9 @@ describe('Orders & Checkout (e2e)', () => {
 
   it('admin prepare → ship with tracking → deliver and customer sees shipping', async () => {
     await prisma.inventory.update({
-      where: { productId },
+      where: {
+        productId_warehouseId: { productId, warehouseId: FIRST_WAREHOUSE_ID },
+      },
       data: { quantity: 10, reservedQuantity: 0 },
     });
     await addToCart(userAToken, 1);
@@ -697,7 +716,9 @@ describe('Orders & Checkout (e2e)', () => {
 
   it('PAID SALE then RETURNED restocks quantity and is idempotent', async () => {
     await prisma.inventory.update({
-      where: { productId },
+      where: {
+        productId_warehouseId: { productId, warehouseId: FIRST_WAREHOUSE_ID },
+      },
       data: { quantity: 10, reservedQuantity: 0 },
     });
     await addToCart(userAToken, 2);
@@ -723,7 +744,9 @@ describe('Orders & Checkout (e2e)', () => {
       .expect(200);
 
     const afterSale = await prisma.inventory.findUniqueOrThrow({
-      where: { productId },
+      where: {
+        productId_warehouseId: { productId, warehouseId: FIRST_WAREHOUSE_ID },
+      },
     });
     expect(afterSale.quantity).toBe(8);
     expect(afterSale.reservedQuantity).toBe(0);
@@ -761,7 +784,9 @@ describe('Orders & Checkout (e2e)', () => {
     expect((returned.body as OrderBody).status).toBe(OrderStatus.RETURNED);
 
     const afterReturn = await prisma.inventory.findUniqueOrThrow({
-      where: { productId },
+      where: {
+        productId_warehouseId: { productId, warehouseId: FIRST_WAREHOUSE_ID },
+      },
     });
     expect(afterReturn.quantity).toBe(10);
     expect(afterReturn.reservedQuantity).toBe(0);
@@ -796,7 +821,9 @@ describe('Orders & Checkout (e2e)', () => {
       }),
     ).toBe(1);
     const afterDup = await prisma.inventory.findUniqueOrThrow({
-      where: { productId },
+      where: {
+        productId_warehouseId: { productId, warehouseId: FIRST_WAREHOUSE_ID },
+      },
     });
     expect(afterDup.quantity).toBe(10);
     expect(afterDup.reservedQuantity).toBe(0);
@@ -804,7 +831,9 @@ describe('Orders & Checkout (e2e)', () => {
 
   it('CANCELLED order cannot transition to RETURNED', async () => {
     await prisma.inventory.update({
-      where: { productId },
+      where: {
+        productId_warehouseId: { productId, warehouseId: FIRST_WAREHOUSE_ID },
+      },
       data: { quantity: 10, reservedQuantity: 0 },
     });
     await addToCart(userAToken, 1);

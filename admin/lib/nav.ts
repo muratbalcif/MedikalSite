@@ -4,10 +4,30 @@ export type NavItem = {
   permission?: string | string[];
   /** Consecutive items with the same group share a heading in the sidebar. */
   group?: string;
+  /** Hidden from users whose only role is cashier. */
+  notForCashier?: boolean;
 };
+
+/** The entry of a page; of nested addresses the longest one. */
+export function findNavItem(pathname: string): NavItem | undefined {
+  return NAV_ITEMS.filter((item) =>
+    item.href === "/pos"
+      ? pathname === "/pos"
+      : pathname === item.href || pathname.startsWith(`${item.href}/`),
+  ).sort((a, b) => b.href.length - a.href.length)[0];
+}
 
 const STOREFRONT = "Mağaza Yönetimi";
 const PRODUCTS = "Ürün Yönetimi";
+const STOCK = "Stok Yönetimi";
+
+const stockItem = (path: string, label: string, permission: string) => ({
+  href: `/inventory${path}`,
+  label,
+  permission,
+  group: STOCK,
+  notForCashier: true,
+});
 
 export const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", label: "Dashboard" },
@@ -89,7 +109,16 @@ export const NAV_ITEMS: NavItem[] = [
     permission: ["import.read", "import.create"],
     group: PRODUCTS,
   },
-  { href: "/inventory", label: "Stok", permission: "stock.read" },
+  stockItem("", "Stok Genel Bakış", "stock.read"),
+  stockItem("/products", "Ürün Stokları", "stock.read"),
+  stockItem("/movements", "Stok Hareketleri", "stock.read"),
+  stockItem("/in", "Stok Giriş", "stock.update"),
+  stockItem("/out", "Stok Çıkış", "stock.update"),
+  stockItem("/warehouses", "Depolar", "stock.read"),
+  stockItem("/transfers", "Depo Transferleri", "stock.read"),
+  stockItem("/counts", "Stok Sayımı", "stock.count"),
+  stockItem("/critical", "Kritik Stoklar", "stock.read"),
+  stockItem("/reports", "Stok Raporları", "stock.report"),
   { href: "/pricing", label: "Fiyatlandırma", permission: "pricing.read" },
   { href: "/orders", label: "Siparişler", permission: "order.read" },
   { href: "/sales", label: "Satışlar", permission: "sale.read" },

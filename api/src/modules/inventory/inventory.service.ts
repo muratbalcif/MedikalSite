@@ -27,14 +27,44 @@ import {
 type InventoryRow = {
   id: string;
   productId: string;
+  warehouseId: string;
   quantity: number;
   reservedQuantity: number;
   minimumQuantity: number;
 };
 
-type StockChangeOptions = {
+/** Created by the warehouse migration; also the column default. */
+export const FIRST_WAREHOUSE_ID = '00000000-0000-4000-8000-000000000001';
+
+/** Web orders, imports and callers that name no warehouse use this one. */
+export async function defaultWarehouseId(
+  db: Prisma.TransactionClient,
+): Promise<string> {
+  const warehouse = await db.warehouse.findFirst({
+    where: { isDefault: true },
+    select: { id: true },
+  });
+  return warehouse?.id ?? FIRST_WAREHOUSE_ID;
+}
+
+/** Relation filter: the stock the web store sells. */
+export const WEB_STOCK = {
+  where: { warehouse: { isDefault: true } },
+} satisfies Prisma.Product$inventoriesArgs;
+
+export type MovementOptions = {
   note?: string;
   createdBy?: string;
+  referenceType?: string;
+  referenceId?: string;
+  documentNumber?: string;
+  unitCost?: number;
+  /** Omitted: where the earlier movement of this sale was, or the default. */
+  warehouseId?: string;
+};
+
+type StockChangeOptions = MovementOptions & {
+  type?: InventoryTransactionType;
   /** Written together with the stock change, or not at all. */
   also?: (tx: Prisma.TransactionClient) => Promise<void>;
 };
@@ -73,11 +103,13 @@ export class InventoryService {
     productId: string,
     minimumQuantity = 0,
   ): Promise<InventoryResponseDto> {
+    const warehouseId = await defaultWarehouseId(this.prisma);
     const inventory = await this.prisma.inventory.upsert({
-      where: { productId },
+      where: { productId_warehouseId: { productId, warehouseId } },
       update: {},
       create: {
         productId,
+        warehouseId,
         quantity: 0,
         reservedQuantity: 0,
         minimumQuantity,
@@ -86,32 +118,60 @@ export class InventoryService {
     return this.toResponse(inventory);
   }
 
-  async getInventory(productId: string): Promise<InventoryResponseDto> {
-    const inventory = await this.prisma.inventory.findUnique({
-      where: { productId },
+  private async find(productId: string, warehouseId?: string) {
+    return this.prisma.inventory.findUnique({
+      where: {
+        productId_warehouseId: {
+          productId,
+          warehouseId: warehouseId ?? (await defaultWarehouseId(this.prisma)),
+        },
+      },
     });
+  }
+
+  async getInventory(
+    productId: string,
+    warehouseId?: string,
+  ): Promise<InventoryResponseDto> {
+    const inventory = await this.find(productId, warehouseId);
     if (!inventory) {
       throw new NotFoundException('Inventory not found');
     }
     return this.toResponse(inventory);
   }
 
-  async getAvailableQuantity(productId: string): Promise<number> {
-    const inventory = await this.prisma.inventory.findUnique({
-      where: { productId },
-    });
+  async getAvailableQuantity(
+    productId: string,
+    warehouseId?: string,
+  ): Promise<number> {
+    const inventory = await this.find(productId, warehouseId);
     if (!inventory) {
       return 0;
     }
     return inventory.quantity - inventory.reservedQuantity;
   }
 
+  /** Locks the row and reads what web orders can still reserve. */
+  async lockAvailable(
+    tx: Prisma.TransactionClient,
+    productId: string,
+  ): Promise<number> {
+    const warehouseId = await defaultWarehouseId(tx);
+    await this.lockInventory(tx, productId, warehouseId);
+    const inventory = await tx.inventory.findUnique({
+      where: { productId_warehouseId: { productId, warehouseId } },
+    });
+    return inventory ? inventory.quantity - inventory.reservedQuantity : 0;
+  }
+
   async findAll(
     query: PaginationQueryDto,
   ): Promise<PaginatedResponseDto<InventoryResponseDto>> {
+    const where = { warehouseId: await defaultWarehouseId(this.prisma) };
     const [total, items] = await this.prisma.$transaction([
-      this.prisma.inventory.count(),
+      this.prisma.inventory.count({ where }),
       this.prisma.inventory.findMany({
+        where,
         include: {
           product: { select: { sku: true, name: true } },
         },
@@ -133,6 +193,7 @@ export class InventoryService {
   }
 
   async findCritical(): Promise<CriticalInventoryItemDto[]> {
+    const warehouseId = await defaultWarehouseId(this.prisma);
     const rows = await this.prisma.$queryRaw<
       Array<{
         productId: string;
@@ -152,7 +213,8 @@ export class InventoryService {
         i."minimumQuantity"
       FROM inventories i
       INNER JOIN products p ON p.id = i."productId"
-      WHERE (i.quantity - i."reservedQuantity") <= i."minimumQuantity"
+      WHERE i."warehouseId" = ${warehouseId}::uuid
+        AND (i.quantity - i."reservedQuantity") <= i."minimumQuantity"
       ORDER BY (i.quantity - i."reservedQuantity") ASC, p.sku ASC
     `;
 
@@ -171,17 +233,17 @@ export class InventoryService {
     productId: string,
     query: PaginationQueryDto,
   ): Promise<PaginatedResponseDto<InventoryTransactionResponseDto>> {
-    const inventory = await this.prisma.inventory.findUnique({
-      where: { productId },
-    });
+    const inventory = await this.find(productId);
     if (!inventory) {
       throw new NotFoundException('Inventory not found');
     }
 
     const [total, items] = await this.prisma.$transaction([
-      this.prisma.inventoryTransaction.count({ where: { productId } }),
+      this.prisma.inventoryTransaction.count({
+        where: { inventoryId: inventory.id },
+      }),
       this.prisma.inventoryTransaction.findMany({
-        where: { productId },
+        where: { inventoryId: inventory.id },
         orderBy: { createdAt: 'desc' },
         skip: (query.page - 1) * query.limit,
         take: query.limit,
@@ -210,23 +272,12 @@ export class InventoryService {
     quantity: number,
     options?: StockChangeOptions,
   ): Promise<InventoryResponseDto> {
-    const before = await this.getAvailableQuantity(productId);
-    const result = await this.mutateStock({
-      productId,
-      delta: quantity,
-      type: InventoryTransactionType.STOCK_IN,
-      note: options?.note,
-      createdBy: options?.createdBy,
-      also: options?.also,
-    });
-    if (
-      before <= 0 &&
-      result.availableQuantity > 0 &&
-      this.notificationsService
-    ) {
-      await this.notificationsService.notifyProductBackInStock(productId);
-    }
-    return result;
+    return this.changeStock(productId, options, (tx) =>
+      this.addStockInTransaction(tx, productId, quantity, {
+        type: InventoryTransactionType.STOCK_IN,
+        ...options,
+      }),
+    );
   }
 
   async decreaseStock(
@@ -234,14 +285,12 @@ export class InventoryService {
     quantity: number,
     options?: StockChangeOptions,
   ): Promise<InventoryResponseDto> {
-    return this.mutateStock({
-      productId,
-      delta: -quantity,
-      type: InventoryTransactionType.STOCK_OUT,
-      note: options?.note,
-      createdBy: options?.createdBy,
-      also: options?.also,
-    });
+    return this.changeStock(productId, options, (tx) =>
+      this.addStockInTransaction(tx, productId, -quantity, {
+        type: InventoryTransactionType.STOCK_OUT,
+        ...options,
+      }),
+    );
   }
 
   async adjustStock(
@@ -249,46 +298,45 @@ export class InventoryService {
     quantity: number,
     options?: StockChangeOptions,
   ): Promise<InventoryResponseDto> {
-    const before = await this.getAvailableQuantity(productId);
-    const result = await this.prisma.$transaction(async (tx) => {
-      await this.lockInventory(tx, productId);
-      const inventory = await this.getOrCreateLocked(tx, productId);
+    return this.changeStock(productId, options, async (tx) => {
+      const inventory = await this.lockForChange(tx, productId, options);
       if (quantity < inventory.reservedQuantity) {
         throw new ConflictException(
           'Adjusted quantity cannot be below reserved quantity',
         );
       }
-
-      const updated = await tx.inventory.update({
-        where: { id: inventory.id },
-        data: { quantity },
-      });
-
-      await tx.inventoryTransaction.create({
-        data: {
-          productId,
-          inventoryId: inventory.id,
-          type: InventoryTransactionType.ADJUSTMENT,
-          quantity: Math.abs(quantity - inventory.quantity),
-          previousQuantity: inventory.quantity,
-          newQuantity: quantity,
-          note: options?.note,
-          createdBy: options?.createdBy,
-        },
-      });
-      await options?.also?.(tx);
-
-      return this.toResponse(updated);
+      return this.write(
+        tx,
+        inventory,
+        InventoryTransactionType.ADJUSTMENT,
+        Math.abs(quantity - inventory.quantity),
+        { quantity },
+        options,
+      );
     });
+  }
 
-    if (
-      before <= 0 &&
-      result.availableQuantity > 0 &&
-      this.notificationsService
-    ) {
+  private async changeStock(
+    productId: string,
+    options: StockChangeOptions | undefined,
+    change: (tx: Prisma.TransactionClient) => Promise<InventoryResponseDto>,
+  ): Promise<InventoryResponseDto> {
+    const before = await this.getAvailableQuantity(productId);
+    const result = await this.prisma.$transaction(async (tx) => {
+      const changed = await change(tx);
+      await options?.also?.(tx);
+      return changed;
+    });
+    await this.notifyIfBack(productId, before);
+    return result;
+  }
+
+  /** Customers wait for the web store, which sells from the default warehouse. */
+  async notifyIfBack(productId: string, before: number): Promise<void> {
+    if (before > 0 || !this.notificationsService) return;
+    if ((await this.getAvailableQuantity(productId)) > 0) {
       await this.notificationsService.notifyProductBackInStock(productId);
     }
-    return result;
   }
 
   /** Same stock change for many products; one that cannot change is reported. */
@@ -324,12 +372,7 @@ export class InventoryService {
   async reserveStock(
     productId: string,
     quantity: number,
-    options?: {
-      note?: string;
-      createdBy?: string;
-      referenceType?: string;
-      referenceId?: string;
-    },
+    options?: MovementOptions,
   ): Promise<InventoryResponseDto> {
     return this.prisma.$transaction(async (tx) =>
       this.reserveStockInTransaction(tx, productId, quantity, options),
@@ -339,12 +382,7 @@ export class InventoryService {
   async releaseStock(
     productId: string,
     quantity: number,
-    options?: {
-      note?: string;
-      createdBy?: string;
-      referenceType?: string;
-      referenceId?: string;
-    },
+    options?: MovementOptions,
   ): Promise<InventoryResponseDto> {
     return this.prisma.$transaction(async (tx) =>
       this.releaseStockInTransaction(tx, productId, quantity, options),
@@ -355,81 +393,45 @@ export class InventoryService {
     tx: Prisma.TransactionClient,
     productId: string,
     quantity: number,
-    options?: {
-      note?: string;
-      createdBy?: string;
-      referenceType?: string;
-      referenceId?: string;
-    },
+    options?: MovementOptions,
   ): Promise<InventoryResponseDto> {
-    await this.lockInventory(tx, productId);
-    const inventory = await this.getOrCreateLocked(tx, productId);
-    const available = inventory.quantity - inventory.reservedQuantity;
-    if (available < quantity) {
+    const inventory = await this.lockForChange(tx, productId, options);
+    if (inventory.quantity - inventory.reservedQuantity < quantity) {
       throw new ConflictException('Insufficient stock');
     }
-
-    const updated = await tx.inventory.update({
-      where: { id: inventory.id },
-      data: { reservedQuantity: inventory.reservedQuantity + quantity },
-    });
-
-    await tx.inventoryTransaction.create({
-      data: {
-        productId,
-        inventoryId: inventory.id,
-        type: InventoryTransactionType.RESERVATION,
-        quantity,
-        previousQuantity: inventory.reservedQuantity,
-        newQuantity: updated.reservedQuantity,
-        note: options?.note,
-        createdBy: options?.createdBy,
-        referenceType: options?.referenceType,
-        referenceId: options?.referenceId,
-      },
-    });
-
-    return this.toResponse(updated);
+    return this.write(
+      tx,
+      inventory,
+      InventoryTransactionType.RESERVATION,
+      quantity,
+      { reservedQuantity: inventory.reservedQuantity + quantity },
+      options,
+    );
   }
 
   async releaseStockInTransaction(
     tx: Prisma.TransactionClient,
     productId: string,
     quantity: number,
-    options?: {
-      note?: string;
-      createdBy?: string;
-      referenceType?: string;
-      referenceId?: string;
-    },
+    options?: MovementOptions,
   ): Promise<InventoryResponseDto> {
-    await this.lockInventory(tx, productId);
-    const inventory = await this.getOrCreateLocked(tx, productId);
+    const inventory = await this.lockForChange(
+      tx,
+      productId,
+      options,
+      InventoryTransactionType.RESERVATION,
+    );
     if (inventory.reservedQuantity < quantity) {
       throw new ConflictException('Cannot release more than reserved stock');
     }
-
-    const updated = await tx.inventory.update({
-      where: { id: inventory.id },
-      data: { reservedQuantity: inventory.reservedQuantity - quantity },
-    });
-
-    await tx.inventoryTransaction.create({
-      data: {
-        productId,
-        inventoryId: inventory.id,
-        type: InventoryTransactionType.RELEASE,
-        quantity,
-        previousQuantity: inventory.reservedQuantity,
-        newQuantity: updated.reservedQuantity,
-        note: options?.note,
-        createdBy: options?.createdBy,
-        referenceType: options?.referenceType,
-        referenceId: options?.referenceId,
-      },
-    });
-
-    return this.toResponse(updated);
+    return this.write(
+      tx,
+      inventory,
+      InventoryTransactionType.RELEASE,
+      quantity,
+      { reservedQuantity: inventory.reservedQuantity - quantity },
+      options,
+    );
   }
 
   /**
@@ -442,36 +444,21 @@ export class InventoryService {
     tx: Prisma.TransactionClient,
     productId: string,
     quantity: number,
-    options?: {
-      note?: string;
-      createdBy?: string;
-      referenceType?: string;
-      referenceId?: string;
-    },
+    options?: MovementOptions,
   ): Promise<InventoryResponseDto> {
     if (quantity <= 0) {
       throw new ConflictException('Sale quantity must be positive');
     }
-
-    await this.lockInventory(tx, productId);
-
-    if (options?.referenceType && options?.referenceId) {
-      const existingSale = await tx.inventoryTransaction.findFirst({
-        where: {
-          productId,
-          type: InventoryTransactionType.SALE,
-          referenceType: options.referenceType,
-          referenceId: options.referenceId,
-        },
-      });
-      if (existingSale) {
-        const current = await this.getOrCreateLocked(tx, productId);
-        return this.toResponse(current);
-      }
+    const inventory = await this.lockForChange(
+      tx,
+      productId,
+      options,
+      InventoryTransactionType.RESERVATION,
+    );
+    const type = InventoryTransactionType.SALE;
+    if (await this.isRecorded(tx, productId, type, options)) {
+      return this.toResponse(inventory);
     }
-
-    const inventory = await this.getOrCreateLocked(tx, productId);
-
     if (inventory.reservedQuantity < quantity) {
       throw new ConflictException(
         'Cannot commit sale for more than reserved stock',
@@ -480,56 +467,17 @@ export class InventoryService {
     if (inventory.quantity < quantity) {
       throw new ConflictException('Insufficient stock');
     }
-
-    const nextQuantity = inventory.quantity - quantity;
-    const nextReserved = inventory.reservedQuantity - quantity;
-    if (nextQuantity < 0 || nextReserved < 0) {
-      throw new ConflictException('Insufficient stock');
-    }
-    if (nextReserved > nextQuantity) {
-      throw new ConflictException(
-        'Reserved quantity cannot exceed on-hand quantity',
-      );
-    }
-
-    const updated = await tx.inventory.update({
-      where: { id: inventory.id },
-      data: {
-        quantity: nextQuantity,
-        reservedQuantity: nextReserved,
+    return this.write(
+      tx,
+      inventory,
+      type,
+      quantity,
+      {
+        quantity: inventory.quantity - quantity,
+        reservedQuantity: inventory.reservedQuantity - quantity,
       },
-    });
-
-    try {
-      await tx.inventoryTransaction.create({
-        data: {
-          productId,
-          inventoryId: inventory.id,
-          type: InventoryTransactionType.SALE,
-          quantity,
-          previousQuantity: inventory.quantity,
-          newQuantity: nextQuantity,
-          note: options?.note,
-          createdBy: options?.createdBy,
-          referenceType: options?.referenceType,
-          referenceId: options?.referenceId,
-        },
-      });
-    } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
-        // Unique race: another txn committed the same SALE first — abort this txn's
-        // inventory update by throwing so the outer transaction rolls back.
-        throw new ConflictException(
-          'Sale already committed for this order item',
-        );
-      }
-      throw error;
-    }
-
-    return this.toResponse(updated);
+      options,
+    );
   }
 
   /**
@@ -541,128 +489,162 @@ export class InventoryService {
     tx: Prisma.TransactionClient,
     productId: string,
     quantity: number,
-    options?: {
-      note?: string;
-      createdBy?: string;
-      referenceType?: string;
-      referenceId?: string;
-    },
+    options?: MovementOptions,
   ): Promise<InventoryResponseDto> {
     if (quantity <= 0) {
       throw new ConflictException('Sale quantity must be positive');
     }
-
-    await this.lockInventory(tx, productId);
-
-    if (options?.referenceType && options?.referenceId) {
-      const existingSale = await tx.inventoryTransaction.findFirst({
-        where: {
-          productId,
-          type: InventoryTransactionType.SALE,
-          referenceType: options.referenceType,
-          referenceId: options.referenceId,
-        },
-      });
-      if (existingSale) {
-        const current = await this.getOrCreateLocked(tx, productId);
-        return this.toResponse(current);
-      }
+    const inventory = await this.lockForChange(tx, productId, options);
+    const type = InventoryTransactionType.SALE;
+    if (await this.isRecorded(tx, productId, type, options)) {
+      return this.toResponse(inventory);
     }
-
-    const inventory = await this.getOrCreateLocked(tx, productId);
-    const available = inventory.quantity - inventory.reservedQuantity;
-    if (available < quantity) {
+    if (inventory.quantity - inventory.reservedQuantity < quantity) {
       throw new ConflictException('Insufficient stock');
     }
-
-    const nextQuantity = inventory.quantity - quantity;
-    const updated = await tx.inventory.update({
-      where: { id: inventory.id },
-      data: { quantity: nextQuantity },
-    });
-
-    try {
-      await tx.inventoryTransaction.create({
-        data: {
-          productId,
-          inventoryId: inventory.id,
-          type: InventoryTransactionType.SALE,
-          quantity,
-          previousQuantity: inventory.quantity,
-          newQuantity: nextQuantity,
-          note: options?.note,
-          createdBy: options?.createdBy,
-          referenceType: options?.referenceType,
-          referenceId: options?.referenceId,
-        },
-      });
-    } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
-        throw new ConflictException('Sale already committed for this item');
-      }
-      throw error;
-    }
-
-    return this.toResponse(updated);
+    return this.write(
+      tx,
+      inventory,
+      type,
+      quantity,
+      { quantity: inventory.quantity - quantity },
+      options,
+    );
   }
 
   /**
-   * Restocks on-hand quantity after a return (post-SALE).
-   * quantity += returned; reservedQuantity unchanged.
+   * Restocks on-hand quantity after a return (post-SALE), in the warehouse the
+   * goods were sold from. reservedQuantity unchanged.
    * Idempotent when referenceType+referenceId are provided (checks under row lock).
    */
   async commitReturnInTransaction(
     tx: Prisma.TransactionClient,
     productId: string,
     quantity: number,
-    options?: {
-      note?: string;
-      createdBy?: string;
-      referenceType?: string;
-      referenceId?: string;
-    },
+    options?: MovementOptions,
   ): Promise<InventoryResponseDto> {
     if (quantity <= 0) {
       throw new ConflictException('Return quantity must be positive');
     }
+    const inventory = await this.lockForChange(
+      tx,
+      productId,
+      options,
+      InventoryTransactionType.SALE,
+    );
+    const type = InventoryTransactionType.RETURN;
+    if (await this.isRecorded(tx, productId, type, options)) {
+      return this.toResponse(inventory);
+    }
+    return this.write(
+      tx,
+      inventory,
+      type,
+      quantity,
+      { quantity: inventory.quantity + quantity },
+      options,
+    );
+  }
 
-    await this.lockInventory(tx, productId);
+  /** Adds (or with a negative delta takes) stock inside a running transaction. */
+  async addStockInTransaction(
+    tx: Prisma.TransactionClient,
+    productId: string,
+    delta: number,
+    options: MovementOptions & { type?: InventoryTransactionType },
+  ): Promise<InventoryResponseDto> {
+    const inventory = await this.lockForChange(tx, productId, options);
+    const quantity = inventory.quantity + delta;
+    if (quantity < 0) {
+      throw new ConflictException('Insufficient stock');
+    }
+    if (delta < 0 && quantity < inventory.reservedQuantity) {
+      throw new ConflictException('Stock cannot fall below reserved quantity');
+    }
+    return this.write(
+      tx,
+      inventory,
+      options.type ??
+        (delta < 0
+          ? InventoryTransactionType.STOCK_OUT
+          : InventoryTransactionType.STOCK_IN),
+      Math.abs(delta),
+      { quantity },
+      options,
+    );
+  }
 
-    if (options?.referenceType && options?.referenceId) {
-      const existingReturn = await tx.inventoryTransaction.findFirst({
+  /** Locks the stock row; the caller reads and writes it until commit. */
+  async lockForChange(
+    tx: Prisma.TransactionClient,
+    productId: string,
+    options?: MovementOptions,
+    /** Movement of the same reference that tells the warehouse. */
+    after?: InventoryTransactionType,
+  ): Promise<InventoryRow> {
+    let warehouseId = options?.warehouseId;
+    if (!warehouseId && after && options?.referenceId) {
+      const earlier = await tx.inventoryTransaction.findFirst({
         where: {
           productId,
-          type: InventoryTransactionType.RETURN,
+          type: after,
           referenceType: options.referenceType,
           referenceId: options.referenceId,
         },
+        select: { inventory: { select: { warehouseId: true } } },
       });
-      if (existingReturn) {
-        const current = await this.getOrCreateLocked(tx, productId);
-        return this.toResponse(current);
-      }
+      warehouseId = earlier?.inventory?.warehouseId;
     }
+    warehouseId ??= await defaultWarehouseId(tx);
+    await this.lockInventory(tx, productId, warehouseId);
+    return this.getOrCreateLocked(tx, productId, warehouseId);
+  }
 
-    const inventory = await this.getOrCreateLocked(tx, productId);
-    const nextQuantity = inventory.quantity + quantity;
+  private async isRecorded(
+    tx: Prisma.TransactionClient,
+    productId: string,
+    type: InventoryTransactionType,
+    options?: MovementOptions,
+  ): Promise<boolean> {
+    if (!options?.referenceType || !options.referenceId) return false;
+    const existing = await tx.inventoryTransaction.findFirst({
+      where: {
+        productId,
+        type,
+        referenceType: options.referenceType,
+        referenceId: options.referenceId,
+      },
+    });
+    return existing !== null;
+  }
 
+  /** The only place that changes a stock row: always with its movement. */
+  private async write(
+    tx: Prisma.TransactionClient,
+    inventory: InventoryRow,
+    type: InventoryTransactionType,
+    quantity: number,
+    next: { quantity?: number; reservedQuantity?: number },
+    options?: MovementOptions,
+  ): Promise<InventoryResponseDto> {
     const updated = await tx.inventory.update({
       where: { id: inventory.id },
-      data: { quantity: nextQuantity },
+      data: next,
     });
-
+    // RESERVATION and RELEASE record the reserved quantity, others the stock.
+    const counts =
+      next.quantity === undefined ? 'reservedQuantity' : 'quantity';
     try {
       await tx.inventoryTransaction.create({
         data: {
-          productId,
+          productId: inventory.productId,
           inventoryId: inventory.id,
-          type: InventoryTransactionType.RETURN,
+          type,
           quantity,
-          previousQuantity: inventory.quantity,
-          newQuantity: nextQuantity,
+          previousQuantity: inventory[counts],
+          newQuantity: next[counts] ?? inventory[counts],
+          unitCost: options?.unitCost,
+          documentNumber: options?.documentNumber,
           note: options?.note,
           createdBy: options?.createdBy,
           referenceType: options?.referenceType,
@@ -674,69 +656,40 @@ export class InventoryService {
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === 'P2002'
       ) {
-        throw new ConflictException(
-          'Return already committed for this order item',
-        );
+        // Another transaction recorded the same movement first. Throwing rolls
+        // the quantity of this one back.
+        throw new ConflictException('Stock movement already committed');
       }
       throw error;
     }
 
+    const before = inventory.quantity - inventory.reservedQuantity;
+    const available =
+      (next.quantity ?? inventory.quantity) -
+      (next.reservedQuantity ?? inventory.reservedQuantity);
+    if (
+      before > inventory.minimumQuantity &&
+      available <= inventory.minimumQuantity
+    ) {
+      await this.notificationsService?.enqueueCriticalStock(tx, {
+        productId: inventory.productId,
+        warehouseId: inventory.warehouseId,
+        available,
+      });
+    }
     return this.toResponse(updated);
-  }
-
-  private async mutateStock(input: {
-    productId: string;
-    delta: number;
-    type: InventoryTransactionType;
-    note?: string;
-    createdBy?: string;
-    also?: StockChangeOptions['also'];
-  }): Promise<InventoryResponseDto> {
-    return this.prisma.$transaction(async (tx) => {
-      await this.lockInventory(tx, input.productId);
-      const inventory = await this.getOrCreateLocked(tx, input.productId);
-      const nextQuantity = inventory.quantity + input.delta;
-
-      if (nextQuantity < 0) {
-        throw new ConflictException('Insufficient stock');
-      }
-      if (nextQuantity < inventory.reservedQuantity) {
-        throw new ConflictException(
-          'Stock cannot fall below reserved quantity',
-        );
-      }
-
-      const updated = await tx.inventory.update({
-        where: { id: inventory.id },
-        data: { quantity: nextQuantity },
-      });
-
-      await tx.inventoryTransaction.create({
-        data: {
-          productId: input.productId,
-          inventoryId: inventory.id,
-          type: input.type,
-          quantity: Math.abs(input.delta),
-          previousQuantity: inventory.quantity,
-          newQuantity: nextQuantity,
-          note: input.note,
-          createdBy: input.createdBy,
-        },
-      });
-      await input.also?.(tx);
-
-      return this.toResponse(updated);
-    });
   }
 
   private async lockInventory(
     tx: Prisma.TransactionClient,
     productId: string,
+    warehouseId: string,
   ): Promise<void> {
     await tx.$queryRaw`
       SELECT id
       FROM inventories
       WHERE "productId" = ${productId}::uuid
+        AND "warehouseId" = ${warehouseId}::uuid
       FOR UPDATE
     `;
   }
@@ -744,8 +697,10 @@ export class InventoryService {
   private async getOrCreateLocked(
     tx: Prisma.TransactionClient,
     productId: string,
+    warehouseId: string,
   ): Promise<InventoryRow> {
-    const existing = await tx.inventory.findUnique({ where: { productId } });
+    const where = { productId_warehouseId: { productId, warehouseId } };
+    const existing = await tx.inventory.findUnique({ where });
     if (existing) {
       return existing;
     }
@@ -755,13 +710,12 @@ export class InventoryService {
       throw new NotFoundException('Product not found');
     }
 
-    return tx.inventory.create({
-      data: {
-        productId,
-        quantity: 0,
-        reservedQuantity: 0,
-        minimumQuantity: 0,
-      },
+    // Two first entries at once: the second waits and finds the first's row.
+    await tx.inventory.createMany({
+      data: [{ productId, warehouseId }],
+      skipDuplicates: true,
     });
+    await this.lockInventory(tx, productId, warehouseId);
+    return tx.inventory.findUniqueOrThrow({ where });
   }
 }

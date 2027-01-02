@@ -15,6 +15,9 @@ import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
 import { PosRegisterDto, PosSaleResponseDto } from './pos.dto';
 
 export class AdminPosRegisterDto extends PosRegisterDto {
+  @ApiPropertyOptional({ nullable: true, description: 'Null = main warehouse' })
+  warehouseId!: string | null;
+
   @ApiProperty()
   createdAt!: string;
 
@@ -40,6 +43,15 @@ export class AdminPosCashierDto {
 }
 
 export class CreatePosRegisterDto {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    nullable: true,
+    description: 'Warehouse this register sells from. Null = main warehouse',
+  })
+  @IsOptional()
+  @IsUUID()
+  warehouseId?: string | null;
+
   @ApiProperty({ example: 'Kasa 2' })
   @IsString()
   @MinLength(1)
@@ -62,6 +74,15 @@ export class CreatePosRegisterDto {
 }
 
 export class UpdatePosRegisterDto {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    nullable: true,
+    description: 'Warehouse this register sells from. Null = main warehouse',
+  })
+  @IsOptional()
+  @IsUUID()
+  warehouseId?: string | null;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()

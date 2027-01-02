@@ -176,7 +176,7 @@ describe('Web publishing (e2e)', () => {
           ...webReady,
           webEnabled: false,
           isFeatured: true,
-          inventory: { create: { quantity: 5 } },
+          inventories: { create: { quantity: 5 } },
           prices: { create: { type: 'RETAIL', price: 100 } },
           ...data,
         },

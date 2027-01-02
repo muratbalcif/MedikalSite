@@ -22,6 +22,7 @@ describe('ProductsService', () => {
     brand: { findUnique: jest.fn() },
     category: { findUnique: jest.fn() },
     inventory: { create: jest.fn() },
+    warehouse: { findFirst: jest.fn().mockResolvedValue({ id: 'w1' }) },
     orderItem: { count: jest.fn() },
     productImage: {
       deleteMany: jest.fn(),
@@ -125,7 +126,7 @@ describe('ProductsService', () => {
       images: [],
       attributes: [{ id: 'a1', name: 'Gaz Tipi', value: 'R32', sortOrder: 1 }],
       compatibility: [],
-      inventory: null,
+      inventories: [],
     });
     prisma.inventory.create.mockResolvedValue({});
     prisma.product.findUniqueOrThrow.mockResolvedValue({
@@ -150,13 +151,15 @@ describe('ProductsService', () => {
       images: [],
       attributes: [{ id: 'a1', name: 'Gaz Tipi', value: 'R32', sortOrder: 1 }],
       compatibility: [],
-      inventory: {
-        id: 'inv1',
-        productId: 'p1',
-        quantity: 0,
-        reservedQuantity: 0,
-        minimumQuantity: 0,
-      },
+      inventories: [
+        {
+          id: 'inv1',
+          productId: 'p1',
+          quantity: 0,
+          reservedQuantity: 0,
+          minimumQuantity: 0,
+        },
+      ],
     });
 
     const result = await service.create({
@@ -203,13 +206,15 @@ describe('ProductsService', () => {
       images: [],
       attributes: [],
       compatibility: [],
-      inventory: {
-        id: 'inv1',
-        productId: 'p1',
-        quantity: 0,
-        reservedQuantity: 0,
-        minimumQuantity: 0,
-      },
+      inventories: [
+        {
+          id: 'inv1',
+          productId: 'p1',
+          quantity: 0,
+          reservedQuantity: 0,
+          minimumQuantity: 0,
+        },
+      ],
     };
     prisma.product.create.mockImplementation(
       async (args: { data: { technicalHtml?: string | null } }) => {
@@ -317,7 +322,7 @@ describe('ProductsService', () => {
         brand,
         category,
         images: [],
-        inventory: null,
+        inventories: [],
       },
     ]);
     priceService.resolvePricesForProducts.mockResolvedValue(

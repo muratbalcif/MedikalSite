@@ -18,6 +18,7 @@ import { AuthService } from '../src/modules/auth/auth.service';
 import { EmailOutboxService } from '../src/modules/payments/email-outbox.service';
 import { PaymentExpirationService } from '../src/modules/payments/payment-expiration.service';
 import { OrderStatusService } from '../src/modules/orders/order-status.service';
+import { FIRST_WAREHOUSE_ID } from '../src/modules/inventory/inventory.service';
 import { PrismaService } from '../src/modules/prisma/prisma.service';
 import { flushTestRedis } from './flush-redis';
 import { webReady } from './web-ready';
@@ -130,7 +131,7 @@ describe('Payments & Accounting (e2e)', () => {
         categoryId: category.id,
         vatRate: 20,
         ...webReady,
-        inventory: {
+        inventories: {
           create: { quantity: 50, reservedQuantity: 0, minimumQuantity: 0 },
         },
         prices: {
@@ -279,7 +280,9 @@ describe('Payments & Accounting (e2e)', () => {
 
   it('bank transfer approval marks payment PAID and updates accounting', async () => {
     const inventoryBefore = await prisma.inventory.findUniqueOrThrow({
-      where: { productId },
+      where: {
+        productId_warehouseId: { productId, warehouseId: FIRST_WAREHOUSE_ID },
+      },
     });
     const order = await createOrder();
     expect(order.payment?.id).toBeTruthy();
@@ -364,7 +367,9 @@ describe('Payments & Accounting (e2e)', () => {
     expect(txCount).toBe(1);
 
     const inventory = await prisma.inventory.findUniqueOrThrow({
-      where: { productId },
+      where: {
+        productId_warehouseId: { productId, warehouseId: FIRST_WAREHOUSE_ID },
+      },
     });
     // createOrder reserves 1; SALE commits quantity and reserved (net reserved unchanged vs before).
     expect(inventory.quantity).toBe(inventoryBefore.quantity - 1);
@@ -401,7 +406,9 @@ describe('Payments & Accounting (e2e)', () => {
       }),
     ).toBe(1);
     const inventoryAfterDup = await prisma.inventory.findUniqueOrThrow({
-      where: { productId },
+      where: {
+        productId_warehouseId: { productId, warehouseId: FIRST_WAREHOUSE_ID },
+      },
     });
     expect(inventoryAfterDup.quantity).toBe(inventoryBefore.quantity - 1);
     expect(inventoryAfterDup.reservedQuantity).toBe(
@@ -728,7 +735,9 @@ describe('Payments & Accounting (e2e)', () => {
     });
 
     const inventoryBefore = await prisma.inventory.findUnique({
-      where: { productId },
+      where: {
+        productId_warehouseId: { productId, warehouseId: FIRST_WAREHOUSE_ID },
+      },
     });
     const reservedBefore = inventoryBefore?.reservedQuantity ?? 0;
 
@@ -751,7 +760,9 @@ describe('Payments & Accounting (e2e)', () => {
     expect(cancelled?.status).toBe(OrderStatus.CANCELLED);
 
     const inventory = await prisma.inventory.findUnique({
-      where: { productId },
+      where: {
+        productId_warehouseId: { productId, warehouseId: FIRST_WAREHOUSE_ID },
+      },
     });
     expect(inventory?.reservedQuantity).toBe(reservedBefore - 1);
   });

@@ -50,6 +50,8 @@ describe('PosService (Phase 1)', () => {
     get: jest.fn().mockReturnValue('Europe/Istanbul'),
   };
 
+  const access = { posWarehouse: jest.fn().mockResolvedValue('w1') };
+
   const service = new PosService(
     prisma as never,
     inventory as never,
@@ -57,6 +59,7 @@ describe('PosService (Phase 1)', () => {
     accounting as never,
     audit as never,
     config as never,
+    access as never,
   );
 
   const actor = {
@@ -258,9 +261,18 @@ describe('PosService (Phase 1)', () => {
       expect.objectContaining({
         referenceType: 'POS_SALE',
         referenceId: 'item-1',
+        // What the access check answered, not what the client sent.
+        warehouseId: 'w1',
       }),
     );
     expect(audit.log).toHaveBeenCalled();
+
+    inventory.sellAvailableInTransaction.mockClear();
+    access.posWarehouse.mockRejectedValueOnce(new ForbiddenException());
+    await expect(
+      service.createSale({ ...baseDto, warehouseId: 'w2' }, actor),
+    ).rejects.toThrow(ForbiddenException);
+    expect(inventory.sellAvailableInTransaction).not.toHaveBeenCalled();
   });
 
   const existingSale = () => {

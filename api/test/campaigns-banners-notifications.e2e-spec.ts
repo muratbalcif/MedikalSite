@@ -101,7 +101,7 @@ describe('Campaigns, Banners & Notifications (e2e)', () => {
         categoryId: category.id,
         vatRate: 20,
         ...webReady,
-        inventory: {
+        inventories: {
           create: { quantity: 0, reservedQuantity: 0, minimumQuantity: 0 },
         },
         prices: {

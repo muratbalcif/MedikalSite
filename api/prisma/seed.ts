@@ -391,7 +391,7 @@ async function seedProduct(input: MedicalProductSeed): Promise<void> {
         },
       },
       attributes: { create: input.attributes },
-      inventory: {
+      inventories: {
         create: {
           quantity: input.stock,
           reservedQuantity: 0,

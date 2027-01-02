@@ -9,11 +9,13 @@ import {
   type AdminPosRegister,
   posAdminService,
 } from "@/services/admin-api.service";
+import { warehouseService } from "@/services/stock.service";
 
 const EMPTY_FORM = {
   name: "",
   code: "",
   isActive: true,
+  warehouseId: "",
 };
 
 function formatDt(iso: string): string {
@@ -37,6 +39,16 @@ export default function PosRegistersPage() {
     queryFn: () => posAdminService.listRegisters(),
   });
 
+  const warehouses = useQuery({
+    queryKey: ["stock", "warehouses"],
+    queryFn: warehouseService.list,
+    enabled: canManage && can("stock.read"),
+  });
+  const warehouseName = (id?: string | null) =>
+    id
+      ? (warehouses.data?.find((w) => w.id === id)?.name ?? "—")
+      : "Varsayılan depo";
+
   function openCreate() {
     setEditingId(null);
     setForm(EMPTY_FORM);
@@ -50,6 +62,7 @@ export default function PosRegistersPage() {
       name: row.name,
       code: row.code,
       isActive: row.isActive,
+      warehouseId: row.warehouseId ?? "",
     });
     setFormError(null);
     setShowForm(true);
@@ -65,17 +78,23 @@ export default function PosRegistersPage() {
       if (!/^[A-Za-z0-9_-]+$/.test(code)) {
         throw new Error("Kod yalnızca harf, rakam, - ve _ içerebilir");
       }
+      // Left out when the list is not available, so nothing is changed unseen.
+      const warehouse = warehouses.data
+        ? { warehouseId: form.warehouseId || null }
+        : {};
       if (editingId) {
         return posAdminService.updateRegister(editingId, {
           name,
           code,
           isActive: form.isActive,
+          ...warehouse,
         });
       }
       return posAdminService.createRegister({
         name,
         code,
         isActive: form.isActive,
+        ...warehouse,
       });
     },
     onSuccess: () => {
@@ -159,6 +178,27 @@ export default function PosRegistersPage() {
                 setForm((f) => ({ ...f, code: e.target.value }))
               }
             />
+            {warehouses.data ? (
+              <label className="text-sm sm:col-span-2">
+                Satış deposu
+                <select
+                  className="mt-1 block w-full rounded border px-3 py-2"
+                  value={form.warehouseId}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, warehouseId: e.target.value }))
+                  }
+                >
+                  <option value="">Varsayılan depo</option>
+                  {warehouses.data
+                    .filter((w) => w.isActive || w.id === form.warehouseId)
+                    .map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            ) : null}
             <label className="flex items-center gap-2 text-sm sm:col-span-2">
               <input
                 type="checkbox"
@@ -214,6 +254,7 @@ export default function PosRegistersPage() {
                 <tr>
                   <th className="px-4 py-3 font-medium">Kasa adı</th>
                   <th className="px-4 py-3 font-medium">Kod</th>
+                  <th className="px-4 py-3 font-medium">Depo</th>
                   <th className="px-4 py-3 font-medium">Durum</th>
                   <th className="px-4 py-3 font-medium">Oluşturulma</th>
                   <th className="px-4 py-3 font-medium">Güncelleme</th>
@@ -225,6 +266,9 @@ export default function PosRegistersPage() {
                   <tr key={row.id} className="border-t border-slate-100">
                     <td className="px-4 py-3 font-medium">{row.name}</td>
                     <td className="px-4 py-3 font-mono text-xs">{row.code}</td>
+                    <td className="px-4 py-3">
+                      {warehouseName(row.warehouseId)}
+                    </td>
                     <td className="px-4 py-3">
                       <span
                         className={

@@ -16,7 +16,10 @@ import {
 import { toMoneyString } from '../../common/utils/money.util';
 import { AuditService } from '../audit/audit.service';
 import { AuthenticatedUser } from '../auth/types/authenticated-user.type';
-import { InventoryService } from '../inventory/inventory.service';
+import {
+  FIRST_WAREHOUSE_ID,
+  InventoryService,
+} from '../inventory/inventory.service';
 import { AccountingService } from '../payments/accounting.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreatePosReturnDto, PosReturnResponseDto } from './dto/pos-phase5.dto';
@@ -112,7 +115,15 @@ export class PosReturnService {
         }
 
         const mergedQty = new Map<string, number>();
+        const restock = new Map<string, boolean>();
         for (const line of dto.items) {
+          const back = line.restock ?? true;
+          if ((restock.get(line.saleItemId) ?? back) !== back) {
+            throw new BadRequestException(
+              'Aynı ürünün sağlam ve hasarlı adetlerini ayrı iadelerle girin',
+            );
+          }
+          restock.set(line.saleItemId, back);
           if (line.quantity <= 0) {
             throw new BadRequestException('İade miktarı 0 veya negatif olamaz');
           }
@@ -209,6 +220,7 @@ export class PosReturnService {
                 sku: l.sku,
                 quantity: l.quantity,
                 lineRefund: l.lineRefund,
+                restocked: restock.get(l.saleItemId),
               })),
             },
             payments: {
@@ -222,12 +234,14 @@ export class PosReturnService {
         });
 
         for (const ri of createdReturn.items) {
-          if (!ri.productId) continue;
+          if (!ri.productId || !ri.restocked) continue;
           await this.inventory.commitReturnInTransaction(
             tx,
             ri.productId,
             ri.quantity,
             {
+              // Sales before warehouses came from the first one.
+              warehouseId: sale.warehouseId ?? FIRST_WAREHOUSE_ID,
               createdBy: actor.id,
               referenceType: 'POS_SALE',
               referenceId: ri.id,
@@ -354,13 +368,13 @@ export class PosReturnService {
     dto: CreatePosReturnDto,
     actor: AuthenticatedUser,
   ): void {
-    const lines = (rows: { saleItemId: string; quantity: number }[]) => {
+    const lines = (
+      rows: { saleItemId: string; quantity: number; restocked?: boolean }[],
+    ) => {
       const merged = new Map<string, number>();
       for (const row of rows) {
-        merged.set(
-          row.saleItemId,
-          (merged.get(row.saleItemId) ?? 0) + row.quantity,
-        );
+        const id = `${row.saleItemId}:${row.restocked ?? true}`;
+        merged.set(id, (merged.get(id) ?? 0) + row.quantity);
       }
       return [...merged]
         .map(([id, qty]) => `${id}:${qty}`)
@@ -370,7 +384,8 @@ export class PosReturnService {
     if (
       existing.saleId !== saleId ||
       existing.userId !== actor.id ||
-      lines(existing.items) !== lines(dto.items)
+      lines(existing.items) !==
+        lines(dto.items.map((item) => ({ ...item, restocked: item.restock })))
     ) {
       throw new ConflictException(
         'Bu iade anahtarı farklı bir iade için kullanılmış',
@@ -476,6 +491,7 @@ export class PosReturnService {
       productName: string;
       sku: string;
       quantity: number;
+      restocked: boolean;
       lineRefund: Prisma.Decimal;
     }>;
     payments: Array<{
@@ -504,6 +520,7 @@ export class PosReturnService {
         sku: i.sku,
         quantity: i.quantity,
         lineRefund: toMoneyString(i.lineRefund),
+        restocked: i.restocked,
       })),
       payments: row.payments.map((p) => ({
         id: p.id,

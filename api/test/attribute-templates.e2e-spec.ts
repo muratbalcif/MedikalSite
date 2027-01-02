@@ -172,7 +172,7 @@ describe('Attribute templates (e2e)', () => {
             vatRate: 10,
             ...webReady,
             prices: { create: { type: 'RETAIL', price: 100 } },
-            inventory: { create: { quantity: 7 } },
+            inventories: { create: { quantity: 7 } },
           },
         })
       ).id;
@@ -421,10 +421,10 @@ describe('Attribute templates (e2e)', () => {
   it('leaves barcode, price and stock alone', async () => {
     const stored = await prisma.product.findUniqueOrThrow({
       where: { id: product.kanul },
-      include: { inventory: true, prices: true },
+      include: { inventories: true, prices: true },
     });
     expect(stored.barcode).toBe(`${suffix}kanul`.slice(0, 20));
-    expect(stored.inventory?.quantity).toBe(7);
+    expect(stored.inventories[0]?.quantity).toBe(7);
     expect(stored.prices.map((price) => Number(price.price))).toEqual([100]);
   });
 

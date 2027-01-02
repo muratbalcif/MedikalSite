@@ -115,6 +115,7 @@ beforeEach(() => {
   byKey = () => Promise.resolve(sale);
   customerPrice = "70.00";
   useCatalogStore.setState({ items: [], syncedAt: null, offline: false, error: null });
+  usePosStore.setState({ warehouses: [], warehouseId: null });
 });
 
 it("moves the cart to the prices of the chosen customer", async () => {
@@ -306,4 +307,71 @@ it("filters the catalog while typing and keeps favourites per register", async (
   await waitFor(() => expect(within(products).queryByText("Maske")).toBeNull());
   await userEvent.click(screen.getByRole("button", { name: "Eldiven: favori" }));
   expect(disk.get("favorites:r1")).toEqual(["p2"]);
+});
+
+it("does not send a sale that is larger than the stock", async () => {
+  await open();
+  await scan("869", "869", "869");
+  await waitFor(() => expect(state().cart[0]?.quantity).toBe(3));
+  await payCash();
+  await screen.findByText(/satış yapılamaz: Maske \(2 adet var\)/);
+  expect(sent).toHaveLength(0);
+});
+
+it("sells from the chosen warehouse and shows its stock", async () => {
+  usePosStore.setState({
+    warehouses: [
+      { id: "w1", name: "Ana Depo" },
+      { id: "w2", name: "Şube" },
+    ],
+    warehouseId: "w1",
+  });
+  answers = [() => Promise.resolve(sale)];
+  await open();
+  await scan("869");
+  await waitFor(() => expect(state().cart).toHaveLength(1));
+  await userEvent.selectOptions(screen.getByLabelText("Depo"), "Şube");
+  await waitFor(() =>
+    expect(http.mock.calls.map(([path]) => path)).toContain(
+      "/pos/products/catalog?warehouseId=w2",
+    ),
+  );
+  await waitFor(() => expect(disk.has("products:w2")).toBe(true));
+  await payCash();
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(sent[0]!.body.warehouseId).toBe("w2");
+});
+
+it("refunds damaged goods without putting them back into stock", async () => {
+  const item = {
+    id: "i1",
+    productName: "Maske",
+    quantity: 1,
+    lineTotal: "100.00",
+  };
+  const normal = http.getMockImplementation()!;
+  const returned: unknown[] = [];
+  http.mockImplementation((path: string, options: Options = {}) => {
+    if (path.startsWith("/pos/sales/by-number/")) {
+      return Promise.resolve({ ...sale, items: [item] });
+    }
+    if (path === "/pos/sales/s1/returns") {
+      returned.push(options.body);
+      return Promise.resolve({ totalAmount: "100.00" });
+    }
+    return normal(path, options);
+  });
+  await open();
+  await userEvent.keyboard("{F9}");
+  await userEvent.type(screen.getByPlaceholderText("POS-…"), "POS-0001{Enter}");
+  const count = await screen.findByLabelText("Maske iade adedi");
+  await userEvent.clear(count);
+  await userEvent.type(count, "1");
+  await userEvent.click(screen.getByLabelText(/Maske hasarlı/));
+  await userEvent.click(screen.getByRole("button", { name: "İadeyi onayla" }));
+  await waitFor(() => expect(returned).toHaveLength(1));
+  expect(returned[0]).toEqual({
+    items: [{ saleItemId: "i1", quantity: 1, restock: false }],
+  });
+  http.mockImplementation(normal);
 });

@@ -108,7 +108,7 @@ describe('Cart, Favorites & Product Alerts (e2e)', () => {
             },
           ],
         },
-        inventory: {
+        inventories: {
           create: {
             quantity: 20,
             reservedQuantity: 0,

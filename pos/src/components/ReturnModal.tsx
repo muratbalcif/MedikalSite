@@ -17,6 +17,7 @@ export function ReturnModal({
   const [saleNumber, setSaleNumber] = useState(initialSaleNumber);
   const [query, setQuery] = useState(initialSaleNumber);
   const [qtyByItem, setQtyByItem] = useState<Record<string, number>>({});
+  const [damaged, setDamaged] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
   // The same return keeps its key, so a retry after a lost answer adds none.
   const attempt = useRef({ request: "", key: "" });
@@ -36,6 +37,7 @@ export function ReturnModal({
         init[item.id] = 0;
       }
       setQtyByItem(init);
+      setDamaged({});
       setError(null);
     }
   }, [saleQuery.data]);
@@ -57,7 +59,11 @@ export function ReturnModal({
       if (!sale) throw new Error("Satış seçilmedi");
       const items = Object.entries(qtyByItem)
         .filter(([, q]) => q > 0)
-        .map(([saleItemId, quantity]) => ({ saleItemId, quantity }));
+        .map(([saleItemId, quantity]) => ({
+          saleItemId,
+          quantity,
+          ...(damaged[saleItemId] ? { restock: false as const } : {}),
+        }));
       if (items.length === 0) throw new Error("İade miktarı girin");
       const request = JSON.stringify([sale.id, items]);
       if (attempt.current.request !== request) {
@@ -120,6 +126,7 @@ export function ReturnModal({
                   <th>İade</th>
                   <th>Kalan</th>
                   <th>Adet</th>
+                  <th>Hasarlı</th>
                 </tr>
               </thead>
               <tbody>
@@ -157,6 +164,22 @@ export function ReturnModal({
                           }}
                         />
                       </td>
+                      <td>
+                        <input
+                          type="checkbox"
+                          aria-label={`${item.productName} hasarlı, stoğa ekleme`}
+                          title="Hasarlı ürün stoğa geri eklenmez"
+                          className="h-5 w-5 pointer-coarse:h-7 pointer-coarse:w-7"
+                          disabled={returnable <= 0}
+                          checked={damaged[item.id] ?? false}
+                          onChange={(e) =>
+                            setDamaged((prev) => ({
+                              ...prev,
+                              [item.id]: e.target.checked,
+                            }))
+                          }
+                        />
+                      </td>
                     </tr>
                   );
                 })}
@@ -165,6 +188,11 @@ export function ReturnModal({
             <p className="mb-3 text-sm font-medium">
               Toplam iade: {formatTry(estimated)}
             </p>
+            {Object.values(damaged).some(Boolean) ? (
+              <p className="mb-3 text-sm text-slate-600">
+                Hasarlı işaretlenen ürünlerin parası iade edilir, stoğa eklenmez.
+              </p>
+            ) : null}
           </>
         ) : null}
 

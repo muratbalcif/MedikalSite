@@ -3,7 +3,6 @@ import type { PaginatedResponse } from "@/types/api";
 import {
   campaignsService,
   couponsAdminService,
-  inventoryService,
   ordersService,
   paymentsService,
   accountingService,
@@ -24,7 +23,6 @@ export type DashboardTotals = {
   paidPayments: number | null;
   todayTransferAmount: string | null;
   pendingOrders: number | null;
-  criticalStock: number | null;
   activeCampaigns: number | null;
   activeCoupons: number | null;
   featuredProducts: number | null;
@@ -71,7 +69,6 @@ export async function fetchDashboardTotals(): Promise<DashboardTotals> {
     paidPayments,
     pendingOrders,
     collectionSummary,
-    criticalStock,
     activeCampaigns,
     activeCoupons,
     featuredProducts,
@@ -104,10 +101,6 @@ export async function fetchDashboardTotals(): Promise<DashboardTotals> {
     accountingService
       .collectionsSummary()
       .catch(() => null),
-    inventoryService
-      .critical()
-      .then((rows) => rows.length)
-      .catch(() => null),
     campaignsService
       .list()
       .then((rows) => rows.filter((c) => c.active).length)
@@ -134,7 +127,6 @@ export async function fetchDashboardTotals(): Promise<DashboardTotals> {
     paidPayments,
     todayTransferAmount: collectionSummary?.todayCollections ?? null,
     pendingOrders,
-    criticalStock,
     activeCampaigns,
     activeCoupons,
     featuredProducts,

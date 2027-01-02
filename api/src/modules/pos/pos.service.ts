@@ -19,7 +19,8 @@ import { sumMoney, toMoneyString } from '../../common/utils/money.util';
 import { EnvironmentVariables } from '../../config/env.validation';
 import { AuditService } from '../audit/audit.service';
 import { AuthenticatedUser } from '../auth/types/authenticated-user.type';
-import { InventoryService } from '../inventory/inventory.service';
+import { InventoryService, WEB_STOCK } from '../inventory/inventory.service';
+import { StockAccessService } from '../inventory/stock-access.service';
 import { AccountingService } from '../payments/accounting.service';
 import { PriceService } from '../pricing/pricing.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -63,31 +64,35 @@ function turkishCases(text: string): string[] {
   return [...new Set([text, lower, title, text.toLocaleUpperCase('tr-TR')])];
 }
 
-const posProductSelect = {
-  id: true,
-  name: true,
-  sku: true,
-  barcode: true,
-  vatRate: true,
-  brand: { select: { name: true } },
-  category: { select: { id: true, name: true } },
-  images: {
-    select: { url: true },
-    orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
-    take: 1,
-  },
-  attributes: {
-    where: {
-      OR: [
-        { key: 'model' },
-        { name: { equals: 'Model', mode: 'insensitive' } },
-      ],
+const posProductSelect = (warehouseId?: string) =>
+  ({
+    id: true,
+    name: true,
+    sku: true,
+    barcode: true,
+    vatRate: true,
+    brand: { select: { name: true } },
+    category: { select: { id: true, name: true } },
+    images: {
+      select: { url: true },
+      orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
+      take: 1,
     },
-    select: { value: true },
-    take: 1,
-  },
-  inventory: { select: { quantity: true, reservedQuantity: true } },
-} satisfies Prisma.ProductSelect;
+    attributes: {
+      where: {
+        OR: [
+          { key: 'model' },
+          { name: { equals: 'Model', mode: 'insensitive' } },
+        ],
+      },
+      select: { value: true },
+      take: 1,
+    },
+    inventories: {
+      where: warehouseId ? { warehouseId } : WEB_STOCK.where,
+      select: { quantity: true, reservedQuantity: true },
+    },
+  }) satisfies Prisma.ProductSelect;
 
 /** Every word must occur in the name, brand, model or code. */
 function matchesWords(text: string): Prisma.ProductWhereInput[] {
@@ -122,7 +127,7 @@ function matchesWords(text: string): Prisma.ProductWhereInput[] {
 type CategoryNode = { id: string; name: string; parentId: string | null };
 
 type PosProductRecord = Prisma.ProductGetPayload<{
-  select: typeof posProductSelect;
+  select: ReturnType<typeof posProductSelect>;
 }>;
 
 @Injectable()
@@ -134,6 +139,7 @@ export class PosService {
     private readonly accounting: AccountingService,
     private readonly audit: AuditService,
     private readonly config: ConfigService<EnvironmentVariables, true>,
+    private readonly access: StockAccessService,
   ) {}
 
   private timezone(): string {
@@ -147,18 +153,24 @@ export class PosService {
     return user.permissions.includes(code);
   }
 
-  async listRegisters(): Promise<PosRegisterDto[]> {
+  async listRegisters(actor: AuthenticatedUser): Promise<PosRegisterDto[]> {
     const rows = await this.prisma.posRegister.findMany({
       where: { isActive: true },
       orderBy: [{ code: 'asc' }],
     });
-    return rows.map((r) => this.toRegister(r));
+    return Promise.all(
+      rows.map(async (r) => ({
+        ...this.toRegister(r),
+        warehouses: await this.access.posWarehouses(actor, r),
+      })),
+    );
   }
 
   async lookupProduct(
     q?: string,
     customerId?: string | null,
     categoryId?: string,
+    warehouseId?: string,
   ): Promise<PosProductLookupDto[]> {
     const query = q?.trim() ?? '';
     if (!query && !categoryId) {
@@ -181,7 +193,7 @@ export class PosService {
               { sku: { equals: query, mode: 'insensitive' } },
             ],
           },
-          select: posProductSelect,
+          select: posProductSelect(warehouseId),
         })
       : [];
     const named = await this.prisma.product.findMany({
@@ -191,7 +203,7 @@ export class PosService {
         id: { notIn: exact.map((p) => p.id) },
         AND: query ? matchesWords(query) : undefined,
       },
-      select: posProductSelect,
+      select: posProductSelect(warehouseId),
       take: categoryId ? 100 : 25,
       orderBy: { name: 'asc' },
     });
@@ -208,6 +220,7 @@ export class PosService {
   async recentProducts(
     registerId: string,
     customerId?: string,
+    warehouseId?: string,
   ): Promise<PosProductLookupDto[]> {
     const sold = await this.prisma.posSaleItem.findMany({
       where: {
@@ -219,17 +232,18 @@ export class PosService {
       take: 200,
     });
     const ids = [...new Set(sold.map((item) => item.productId!))].slice(0, 24);
-    return this.productsById(ids, customerId);
+    return this.productsById(ids, customerId, warehouseId);
   }
 
   /** In the order of `ids`; products that cannot be sold are left out. */
   async productsById(
     ids: string[],
     customerId?: string,
+    warehouseId?: string,
   ): Promise<PosProductLookupDto[]> {
     const products = await this.prisma.product.findMany({
       where: { id: { in: ids }, ...POS_SELLABLE },
-      select: posProductSelect,
+      select: posProductSelect(warehouseId),
     });
     products.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
     return this.toPosProducts(
@@ -289,12 +303,13 @@ export class PosService {
    * POS keeps the result as its offline product list.
    */
   async catalog(query: PosCatalogQueryDto): Promise<PosCatalogPageDto> {
+    const { warehouseId } = query;
     const rows = await this.prisma.product.findMany({
       where: {
         ...POS_SELLABLE,
         id: query.cursor ? { gt: query.cursor } : undefined,
       },
-      select: posProductSelect,
+      select: posProductSelect(warehouseId),
       orderBy: { id: 'asc' },
       take: query.limit + 1,
     });
@@ -328,7 +343,8 @@ export class PosService {
             : null,
         availableStock: Math.max(
           0,
-          (p.inventory?.quantity ?? 0) - (p.inventory?.reservedQuantity ?? 0),
+          (p.inventories[0]?.quantity ?? 0) -
+            (p.inventories[0]?.reservedQuantity ?? 0),
         ),
         brand: p.brand.name,
         model: p.attributes[0]?.value ?? null,
@@ -439,6 +455,11 @@ export class PosService {
     if (!register || !register.isActive) {
       throw new BadRequestException('Kasa bulunamadı veya pasif');
     }
+    const warehouseId = await this.access.posWarehouse(
+      actor,
+      register,
+      dto.warehouseId,
+    );
 
     const customerId = dto.customerId ?? null;
     let customerContext: { customerId?: string; userType?: UserType } = {};
@@ -591,6 +612,7 @@ export class PosService {
           data: {
             saleNumber,
             registerId: register.id,
+            warehouseId,
             userId: actor.id,
             customerId,
             status: PosSaleStatus.COMPLETED,
@@ -639,6 +661,7 @@ export class PosService {
             item.productId,
             item.quantity,
             {
+              warehouseId,
               createdBy: actor.id,
               referenceType: 'POS_SALE',
               referenceId: item.id,
@@ -818,6 +841,9 @@ export class PosService {
     const same =
       sale.userId === actor.id &&
       sale.registerId === dto.registerId &&
+      (!dto.warehouseId ||
+        !sale.warehouseId ||
+        sale.warehouseId === dto.warehouseId) &&
       sale.customerId === (dto.customerId ?? null) &&
       (sale.note ?? '') === (dto.note ?? '') &&
       sale.items.length === wanted.size &&

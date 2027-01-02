@@ -190,6 +190,7 @@ describe('PosReturnService', () => {
           sku: 'COLA',
           quantity: 1,
           lineRefund: money('20.00'),
+          restocked: true,
         },
       ],
       payments: [
@@ -238,6 +239,29 @@ describe('PosReturnService', () => {
       }),
     );
     expect(result.saleStatus).toBe(PosSaleStatus.COMPLETED);
+
+    // Damaged goods: refunded, but not put back.
+    inventory.commitReturnInTransaction.mockClear();
+    created.items[0].restocked = false;
+    await service.createReturn(
+      'sale-1',
+      { items: [{ saleItemId: 'item-1', quantity: 1, restock: false }] },
+      cashier,
+    );
+    expect(inventory.commitReturnInTransaction).not.toHaveBeenCalled();
+
+    await expect(
+      service.createReturn(
+        'sale-1',
+        {
+          items: [
+            { saleItemId: 'item-1', quantity: 1, restock: false },
+            { saleItemId: 'item-1', quantity: 1 },
+          ],
+        },
+        cashier,
+      ),
+    ).rejects.toThrow(BadRequestException);
   });
 
   it('full return sets REFUNDED and posts accounting for customer', async () => {

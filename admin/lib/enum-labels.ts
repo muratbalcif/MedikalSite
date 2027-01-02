@@ -164,6 +164,25 @@ export const INVENTORY_TX_TYPE_LABEL: Record<string, string> = {
   RELEASE: "Rezervasyon çözme",
   SALE: "Satış",
   RETURN: "İade",
+  PURCHASE_IN: "Satın alma girişi",
+  TRANSFER_IN: "Transfer girişi",
+  TRANSFER_OUT: "Transfer çıkışı",
+  STOCK_COUNT_INCREASE: "Sayım fazlası",
+  STOCK_COUNT_DECREASE: "Sayım eksiği",
+};
+
+export const TRANSFER_STATUS_LABEL: Record<string, string> = {
+  DRAFT: "Taslak",
+  PENDING: "Onay bekliyor",
+  APPROVED: "Onaylandı",
+  COMPLETED: "Tamamlandı",
+  CANCELLED: "İptal",
+};
+
+export const COUNT_STATUS_LABEL: Record<string, string> = {
+  IN_PROGRESS: "Sayım sürüyor",
+  COMPLETED: "Tamamlandı",
+  CANCELLED: "İptal",
 };
 
 export const ADMIN_ROLE_LABEL: Record<string, string> = {
@@ -173,6 +192,7 @@ export const ADMIN_ROLE_LABEL: Record<string, string> = {
   STOCK_MANAGER: "Stok yöneticisi",
   CUSTOMER_MANAGER: "Müşteri yöneticisi",
   ACCOUNTING: "Muhasebe",
+  POS_CASHIER: "Kasiyer",
 };
 
 export function priceTypeLabel(v?: string | null) {

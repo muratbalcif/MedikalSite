@@ -106,7 +106,7 @@ describe('Inventory & Pricing (e2e)', () => {
         categoryId: category.id,
         vatRate: 20,
         ...webReady,
-        inventory: {
+        inventories: {
           create: {
             quantity: 0,
             reservedQuantity: 0,
