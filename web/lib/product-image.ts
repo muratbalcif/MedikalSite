@@ -38,3 +38,8 @@ export function resolveProductImageSrc(url: string | null | undefined): string {
     return PLACEHOLDER;
   }
 }
+
+/** The main photo first, the others in the order the shop gave them. */
+export function primaryFirst<T extends { isPrimary: boolean }>(images: T[]): T[] {
+  return [...images].sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary));
+}

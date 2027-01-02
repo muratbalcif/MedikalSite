@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
-import Image from "next/image";
-import { resolveProductImageSrc } from "@/lib/product-image";
 import { notFound } from "next/navigation";
 import { Breadcrumb } from "@/components/ui/breadcrumb";
 import { Price } from "@/components/ui/price";
 import { ProductActions } from "@/components/product/product-actions";
 import { ProductContentSections } from "@/components/product/product-content-sections";
+import { ProductGallery } from "@/components/product/product-gallery";
 import { RelatedProductsSection } from "@/components/product/related-products";
 import { SafeProductHtml } from "@/components/product/safe-product-html";
 import { catalogService } from "@/services/catalog.service";
@@ -52,9 +51,6 @@ export default async function ProductDetailPage({ params }: Props) {
   } catch {
     notFound();
   }
-
-  const primary =
-    product.images.find((image) => image.isPrimary) ?? product.images[0];
 
   const attributes = filledAttributes(product.attributes);
 
@@ -122,38 +118,7 @@ export default async function ProductDetailPage({ params }: Props) {
         ]}
       />
       <div className="grid gap-8 lg:grid-cols-2">
-        <div>
-          <div className="relative aspect-square overflow-hidden rounded-lg border bg-white">
-            {primary ? (
-              <Image
-                src={resolveProductImageSrc(primary.url)}
-                alt={primary.alt ?? product.name}
-                fill
-                priority
-                className="object-contain p-6"
-                sizes="(max-width:1024px) 100vw, 50vw"
-              />
-            ) : null}
-          </div>
-          {product.images.length > 1 ? (
-            <div className="mt-3 grid grid-cols-5 gap-2">
-              {product.images.map((image) => (
-                <div
-                  key={image.id}
-                  className="relative aspect-square rounded border bg-white"
-                >
-                  <Image
-                    src={resolveProductImageSrc(image.url)}
-                    alt={image.alt ?? product.name}
-                    fill
-                    className="object-contain p-1"
-                    sizes="80px"
-                  />
-                </div>
-              ))}
-            </div>
-          ) : null}
-        </div>
+        <ProductGallery images={product.images} name={product.name} />
         <div>
           <p className="text-sm uppercase tracking-wide text-slate-500">
             {product.brand.name}
