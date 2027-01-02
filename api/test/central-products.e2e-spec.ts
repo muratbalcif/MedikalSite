@@ -580,6 +580,21 @@ describe('Central product management (e2e)', () => {
       })
     ).map((r) => r.status);
 
+  it('creates all missing brands in one request and keeps existing ones', async () => {
+    const brands = [
+      { name: 'Toplu Bir', slug: `toplu-bir-${Date.now()}` },
+      { name: 'Toplu İki', slug: `toplu-iki-${Date.now()}` },
+    ];
+    const create = (list: object[]) =>
+      api('post', '/admin/brands/bulk').send({ brands: list });
+    const first = await create(brands).expect(201);
+    expect(first.body).toHaveLength(2);
+    const again = await create([{ ...brands[0], name: 'Başka ad' }]);
+    expect(again.body).toMatchObject([{ name: 'Toplu Bir' }]);
+    await create([{ name: 'x', slug: 'Geçersiz Slug' }]).expect(400);
+    await http().post('/api/v1/admin/brands/bulk').send({ brands }).expect(401);
+  });
+
   it('P0: the same file twice updates, and adds no stock movement', async () => {
     const rows = [row('twice-1', { Barkod: barcode(3001) }), row('twice-2')];
     expect((await confirm(await preview(rows))).summary.created).toBe(2);

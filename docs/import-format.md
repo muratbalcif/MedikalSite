@@ -42,7 +42,7 @@ Files use Turkish column headers. The English names in parentheses, and the code
 
 ### Unmatched brands and categories
 
-The preview lists names that do not exist. The admin picks an existing record or creates one (new categories start hidden), then the file is checked again. The choice is sent in the `options` form field: `{"existing":"update"|"skip","brandMap":{},"categoryMap":{}}`.
+The preview lists names that do not exist. **Eksik markaların hepsini aç** creates all missing brands at once (`POST /admin/brands/bulk`, existing slugs stay as they are). The admin picks an existing record or creates one (new categories start hidden), then the file is checked again. The choice is sent in the `options` form field: `{"existing":"update"|"skip","brandMap":{},"categoryMap":{}}`.
 
 ### Result and retry
 

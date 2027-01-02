@@ -529,6 +529,13 @@ export const catalogService = {
       sortOrder?: number;
     }>("/admin/brands", { method: "POST", body });
   },
+  /** One request for all; brands that exist are returned unchanged. */
+  createBrands(brands: Array<{ name: string; slug: string }>) {
+    return apiRequest<Array<{ id: string; slug: string }>>(
+      "/admin/brands/bulk",
+      { method: "POST", body: { brands } },
+    );
+  },
   updateBrand(
     id: string,
     body: {

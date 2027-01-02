@@ -59,6 +59,28 @@ export function ImportMapping({
       choose(kind === "brand" ? "brandMap" : "categoryMap", key, [id]),
   });
 
+  const missingBrands = unmatched.brands.filter(
+    ({ key }) => key && !draft.brandMap[key],
+  );
+  const createAll = useMutation({
+    mutationFn: () =>
+      catalogService.createBrands(
+        missingBrands.map(({ key, name }) => ({ name, slug: key })),
+      ),
+    onSuccess: (brands) => {
+      void queryClient.invalidateQueries({ queryKey: ["picker", "brand"] });
+      const next = {
+        ...draft,
+        brandMap: {
+          ...draft.brandMap,
+          ...Object.fromEntries(brands.map(({ id, slug }) => [slug, id])),
+        },
+      };
+      setDraft(next);
+      onApply(next);
+    },
+  });
+
   function choose(
     map: "brandMap" | "categoryMap",
     key: string,
@@ -83,7 +105,19 @@ export function ImportMapping({
           hatalı satır olarak kalır.
         </p>
       </div>
-      <div className="grid gap-3 md:grid-cols-2">
+      {missingBrands.length > 1 && can("brand.create") ? (
+        <button
+          type="button"
+          disabled={busy || createAll.isPending}
+          onClick={() => createAll.mutate()}
+          className="rounded-md border border-[#16324f] bg-white px-4 py-2 text-sm text-[#16324f] disabled:opacity-40"
+        >
+          {createAll.isPending
+            ? "Markalar açılıyor…"
+            : `Eksik ${missingBrands.length} markanın hepsini aç`}
+        </button>
+      ) : null}
+      <div className="grid max-h-[28rem] gap-3 overflow-y-auto md:grid-cols-2">
         {KINDS.flatMap(({ kind, list, map, label }) =>
           unmatched[list].map(({ key, name, rows }) => (
             <div
@@ -112,9 +146,9 @@ export function ImportMapping({
           )),
         )}
       </div>
-      {create.error ? (
+      {(create.error ?? createAll.error) ? (
         <p role="alert" className="text-sm text-red-700">
-          {create.error.message}
+          {(create.error ?? createAll.error)?.message}
         </p>
       ) : null}
       <button
