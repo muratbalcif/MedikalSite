@@ -85,6 +85,26 @@ export class BrandsService {
     return this.toResponse(brand);
   }
 
+  async createMany(brands: CreateBrandDto[]): Promise<BrandResponseDto[]> {
+    await this.prisma.brand.createMany({
+      data: brands.map(
+        ({ name, slug, logo, description, sortOrder, active }) => ({
+          name,
+          slug,
+          logo,
+          description,
+          sortOrder,
+          active,
+        }),
+      ),
+      skipDuplicates: true,
+    });
+    const rows = await this.prisma.brand.findMany({
+      where: { slug: { in: brands.map(({ slug }) => slug) } },
+    });
+    return rows.map((row) => this.toResponse(row));
+  }
+
   async update(id: string, dto: UpdateBrandDto): Promise<BrandResponseDto> {
     const existing = await this.prisma.brand.findUnique({ where: { id } });
     if (!existing) {

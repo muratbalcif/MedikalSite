@@ -28,6 +28,7 @@ import { BrandsService } from './brands.service';
 import {
   BrandResponseDto,
   CreateBrandDto,
+  CreateBrandsDto,
   UpdateBrandDto,
 } from './dto/brand.dto';
 
@@ -52,6 +53,14 @@ export class AdminBrandsController {
   @ApiCreatedResponse({ type: BrandResponseDto })
   create(@Body() dto: CreateBrandDto): Promise<BrandResponseDto> {
     return this.brandsService.create(dto);
+  }
+
+  @Post('bulk')
+  @Permissions('brand.create')
+  @ApiOperation({ summary: 'Create brands; an existing slug is left as it is' })
+  @ApiCreatedResponse({ type: [BrandResponseDto] })
+  createMany(@Body() dto: CreateBrandsDto): Promise<BrandResponseDto[]> {
+    return this.brandsService.createMany(dto.brands);
   }
 
   @Patch(':id')

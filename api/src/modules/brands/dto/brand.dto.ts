@@ -1,6 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
   IsBoolean,
   IsInt,
   IsOptional,
@@ -10,6 +13,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
 
 export class CreateBrandDto {
@@ -54,6 +58,16 @@ export class CreateBrandDto {
   @IsOptional()
   @IsBoolean()
   active?: boolean;
+}
+
+export class CreateBrandsDto {
+  @ApiProperty({ type: [CreateBrandDto] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(1000)
+  @ValidateNested({ each: true })
+  @Type(() => CreateBrandDto)
+  brands!: CreateBrandDto[];
 }
 
 export class UpdateBrandDto {
