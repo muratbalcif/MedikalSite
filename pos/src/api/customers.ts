@@ -1,3 +1,4 @@
+import type { SelectedCustomer } from "../store/pos-store";
 import { posRequest } from "./http";
 import type { CustomerDetail, CustomerListItem, Paginated } from "../types/api";
 
@@ -18,4 +19,22 @@ export function searchCustomers(
 
 export function getCustomerDetail(id: string): Promise<CustomerDetail> {
   return posRequest<CustomerDetail>(`/admin/customers/${id}`);
+}
+
+export async function getSelectedCustomer(
+  id: string,
+): Promise<SelectedCustomer> {
+  const detail = await getCustomerDetail(id);
+  return {
+    id,
+    name:
+      detail.corporate?.companyName ||
+      `${detail.firstName} ${detail.lastName}`.trim(),
+    phone: detail.phone,
+    balance: detail.account?.balance ?? null,
+    creditLimit:
+      detail.corporate?.creditLimit ?? detail.account?.creditLimit ?? null,
+    allowCredit:
+      detail.corporate?.allowCredit ?? detail.account?.allowCredit ?? false,
+  };
 }

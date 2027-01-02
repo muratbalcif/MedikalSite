@@ -41,7 +41,9 @@ npm run pos:tauri:dev
 npm run admin:dev   # → http://localhost:3001/pos
 ```
 
-Kısayollar: F2 ürün · F4 müşteri · F6 iskonto · F8/F12 ödeme · **F9 iade** · Esc kapat
+Kısayollar: F2 ürün · F3/F4 müşteri · F6 sepet indirimi · F7 satış geçmişi · F8 ödeme al/böl · **F9 iade** · F10 adet yaz · F12 satışı tamamla · Esc kapat. Barkod alanı boşken: ↑/↓ satır seç, +/− adet, Delete sil.
+
+Ekran, sepet, çift satış koruması ve yetkiler: [POS_PHASE_2_REPORT.md](./POS_PHASE_2_REPORT.md)
 
 ### Windows release (Phase 6)
 
@@ -54,7 +56,7 @@ Kısayollar: F2 ürün · F4 müşteri · F6 iskonto · F8/F12 ödeme · **F9 ia
 ### Browser POS (Admin altında)
 
 - URL: `/pos` (fullscreen layout, admin sidebar yok)
-- Android tablet: Chrome'da aynı adres. 840 px ve üstünde arama ile sepet yan yana, altında alt alta durur. Ekran klavyesi yalnız barkod alanına dokununca açılır
+- Android tablet: Chrome'da aynı adres. 1024 px ve üstünde sepet, ürünler ve işlemler yan yana, altında alt alta durur. Ekran klavyesi yalnız barkod alanına dokununca açılır
 - Rapor / kasa / satış listesi: `/pos/registers`, `/pos/sales`, `/pos/reports` (normal admin layout)
 - Deploy: mevcut Admin container / `deploy-production.yml`
 - Ayrı `pos.furkansogutma.net` **yok**
@@ -71,7 +73,7 @@ POS aynı ürün tablosunu kullanır; aktif ve POS'a açık her ürün aramada �
 | POS · Kasalar | `/pos/registers` | `pos.read` (yazma: `pos.register`) |
 | POS · Satışlar | `/pos/sales` | `pos.read` |
 | Satış detay + iade | `/pos/sales/:id` | `pos.read` / iade: `pos.refund` |
-| POS · Raporlar | `/pos/reports` | `pos.read` |
+| POS · Raporlar | `/pos/reports` | `pos.register` |
 
 ### Raporlar (Phase 5)
 
@@ -103,11 +105,11 @@ POS aynı ürün tablosunu kullanır; aktif ve POS'a açık her ürün aramada �
 |------------|----------|
 | `SUPER_ADMIN` | Bypass (tam katalog) |
 | `pos.register` | Kasa CRUD |
-| `pos.read` | Liste / detay / rapor |
+| `pos.read` | Liste / detay. Rapor için ayrıca `POS_CASHIER` kısıtı olmamalı |
 | `pos.sell` | Satış |
 | `pos.discount` | İskonto |
 | `pos.refund` | İade |
-| `POS_CASHIER` | `pos.read/sell/discount/refund` (+ product/stock/customer/pricing.read). `pos.register` yok → admin’de yalnızca kendi satışları |
+| `POS_CASHIER` | `pos.read/sell/discount/refund` (+ product/stock/customer/pricing.read). `pos.register` yok → her uçta yalnızca kendi satışları, rapor yok (403) |
 
 **Seed / sync:** `pos.refund` permission catalog’da (`ADMIN_PERMISSION_CODES`). `POS_CASHIER` ataması hem `AdminService.ensureRbacCatalog()` hem `prisma/seed.ts` üzerinden upsert edilir. Mevcut kasiyerlerin yeni izni alması için seed veya `ensureRbacCatalog` yeniden çalıştırılmalı (yeni migration gerekmez).
 
@@ -120,6 +122,9 @@ POS aynı ürün tablosunu kullanır; aktif ve POS'a açık her ürün aramada �
 | GET | `/api/v1/pos/registers` | `pos.read` |
 | GET | `/api/v1/pos/products/lookup?q=&categoryId=` | `pos.sell` |
 | GET | `/api/v1/pos/products/catalog?cursor=&limit=` | `pos.sell` |
+| GET | `/api/v1/pos/products?ids=&customerId=` | `pos.sell` |
+| GET | `/api/v1/pos/products/recent?registerId=&customerId=` | `pos.sell` |
+| GET | `/api/v1/pos/sales/by-key/:key` | `pos.sell` |
 | GET | `/api/v1/pos/sales/:id` | `pos.read` |
 | GET | `/api/v1/pos/sales/by-number/:saleNumber` | `pos.read` |
 | POST | `/api/v1/pos/sales` | `pos.sell` |
@@ -134,9 +139,9 @@ POS aynı ürün tablosunu kullanır; aktif ve POS'a açık her ürün aramada �
 | GET | `/api/v1/admin/pos/sales` | `pos.read` |
 | GET | `/api/v1/admin/pos/sales/:id` | `pos.read` |
 | POST | `/api/v1/admin/pos/sales/:id/returns` | `pos.refund` |
-| GET | `/api/v1/admin/pos/reports/summary` | `pos.read` |
-| GET | `/api/v1/admin/pos/reports/x` | `pos.read` |
-| GET | `/api/v1/admin/pos/reports/export.csv` | `pos.read` |
+| GET | `/api/v1/admin/pos/reports/summary` | `pos.read`; yalnız kendi satışını gören kasiyere 403 |
+| GET | `/api/v1/admin/pos/reports/x` | `pos.read`; yalnız kendi satışını gören kasiyere 403 |
+| GET | `/api/v1/admin/pos/reports/export.csv` | `pos.read`; yalnız kendi satışını gören kasiyere 403 |
 
 ## Migration
 

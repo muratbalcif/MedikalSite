@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
@@ -69,6 +70,7 @@ describe('PosReturnService', () => {
   ) {
     return {
       id: 'sale-1',
+      userId: 'cashier-1',
       saleNumber: 'POS-20260923-000001',
       status: overrides?.status ?? PosSaleStatus.COMPLETED,
       currency: 'TRY',
@@ -343,7 +345,7 @@ describe('PosReturnService', () => {
       reason: null,
       note: null,
       createdAt: new Date(),
-      items: [],
+      items: [{ saleItemId: 'item-1', quantity: 1, lineRefund: money('20') }],
       payments: [],
       sale: {
         saleNumber: 'POS-20260923-000001',
@@ -358,6 +360,14 @@ describe('PosReturnService', () => {
       'same-key',
     );
     expect(result.id).toBe('ret-1');
+    await expect(
+      service.createReturn(
+        'sale-1',
+        { items: [{ saleItemId: 'item-1', quantity: 2 }] },
+        cashier,
+        'same-key',
+      ),
+    ).rejects.toBeInstanceOf(ConflictException);
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
@@ -386,6 +396,181 @@ describe('PosReturnService', () => {
         cashier,
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  describe('several returns of one sale', () => {
+    type Return = {
+      items: {
+        saleItemId: string;
+        quantity: number;
+        lineRefund: Prisma.Decimal;
+      }[];
+      payments: { method: PosPaymentMethod; amount: Prisma.Decimal }[];
+    };
+    const sale = (
+      payments: [PosPaymentMethod, string][],
+      items: [number, string][] = [[2, '100.00']],
+    ) => {
+      const row = {
+        ...baseSale(),
+        items: items.map(([quantity, lineTotal], i) => ({
+          id: `item-${i + 1}`,
+          productId: `p${i + 1}`,
+          productName: 'Ürün',
+          sku: 'U',
+          quantity,
+          lineTotal: money(lineTotal),
+        })),
+        payments: payments.map(([method, amount], i) => ({
+          id: `pay-${i + 1}`,
+          method,
+          amount: money(amount),
+          status: 'COMPLETED',
+        })),
+        returns: [] as Return[],
+      };
+      prisma.$transaction.mockImplementation((fn: (tx: unknown) => unknown) =>
+        Promise.resolve(
+          fn({
+            $executeRaw: jest.fn(),
+            posSale: {
+              findUnique: () => Promise.resolve(row),
+              update: ({ data }: { data: { status: PosSaleStatus } }) =>
+                Promise.resolve(Object.assign(row, data)),
+            },
+            posPayment: {
+              update: (args: { where: { id: string }; data: object }) =>
+                Promise.resolve(
+                  Object.assign(
+                    row.payments.find((p) => p.id === args.where.id)!,
+                    args.data,
+                  ),
+                ),
+            },
+            posReturn: {
+              findUnique: () => Promise.resolve(null),
+              create: ({
+                data,
+              }: {
+                data: { items: { create: [] }; payments: { create: [] } };
+              }) => {
+                const created = {
+                  ...data,
+                  id: `ret-${row.returns.length + 1}`,
+                  createdAt: new Date(),
+                  items: data.items.create,
+                  payments: data.payments.create,
+                  sale: { saleNumber: row.saleNumber, status: row.status },
+                };
+                row.returns.push(created);
+                return Promise.resolve(created);
+              },
+            },
+          }),
+        ),
+      );
+      return row;
+    };
+    const giveBack = (quantity: number, saleItemId = 'item-1') =>
+      service.createReturn(
+        'sale-1',
+        { items: [{ saleItemId, quantity }] },
+        cashier,
+      );
+    const { CARD, CASH } = PosPaymentMethod;
+
+    it('two card payments of 50: both halves come back, one payment each', async () => {
+      const row = sale([
+        [CARD, '50.00'],
+        [CARD, '50.00'],
+      ]);
+      expect((await giveBack(1)).totalAmount).toBe('50.00');
+      expect(row.payments.map((p) => p.status)).toEqual([
+        'REFUNDED',
+        'COMPLETED',
+      ]);
+      expect(row.status).toBe(PosSaleStatus.COMPLETED);
+
+      expect((await giveBack(1)).totalAmount).toBe('50.00');
+      expect(row.payments.map((p) => p.status)).toEqual([
+        'REFUNDED',
+        'REFUNDED',
+      ]);
+      expect(row.status).toBe(PosSaleStatus.REFUNDED);
+      await expect(giveBack(1)).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('a payment that is covered in part stays COMPLETED', async () => {
+      const row = sale(
+        [
+          [CARD, '60.00'],
+          [CARD, '40.00'],
+        ],
+        [[4, '100.00']],
+      );
+      await giveBack(2);
+      expect(row.payments.map((p) => p.status)).toEqual([
+        'COMPLETED',
+        'COMPLETED',
+      ]);
+      await giveBack(1);
+      expect(row.payments[0].status).toBe('REFUNDED');
+      expect(row.payments[1].status).toBe('COMPLETED');
+    });
+
+    it('mixed methods: refunds never exceed what each method paid', async () => {
+      const row = sale(
+        [
+          [CARD, '50.00'],
+          [CASH, '30.00'],
+          [CARD, '20.00'],
+        ],
+        [[10, '100.00']],
+      );
+      for (let i = 0; i < 10; i += 1) await giveBack(1);
+      const total = (method: PosPaymentMethod) =>
+        row.returns
+          .flatMap((r) => r.payments)
+          .filter((p) => p.method === method)
+          .reduce((sum, p) => sum.add(p.amount), money('0'))
+          .toFixed(2);
+      expect([total(CARD), total(CASH)]).toEqual(['70.00', '30.00']);
+      expect(row.status).toBe(PosSaleStatus.REFUNDED);
+    });
+
+    it('rounded slices never pass the line total; a line of 0 can be returned', async () => {
+      const row = sale(
+        [[CASH, '0.02']],
+        [
+          [4, '0.02'],
+          [1, '0.00'],
+        ],
+      );
+      for (let i = 0; i < 4; i += 1) await giveBack(1);
+      expect((await giveBack(1, 'item-2')).totalAmount).toBe('0.00');
+      const refunds = row.returns.flatMap((r) => r.items);
+      expect(refunds.every((i) => !i.lineRefund.isNegative())).toBe(true);
+      expect(
+        refunds.reduce((s, i) => s.add(i.lineRefund), money('0')).toFixed(2),
+      ).toBe('0.02');
+      expect(row.status).toBe(PosSaleStatus.REFUNDED);
+    });
+
+    it("hides another cashier's sale, not from a manager", async () => {
+      sale([[CASH, '100.00']]).userId = 'someone-else';
+      await expect(giveBack(1)).rejects.toBeInstanceOf(NotFoundException);
+      const manager = {
+        ...cashier,
+        permissions: [...cashier.permissions, 'pos.register'],
+      };
+      await expect(
+        service.createReturn(
+          'sale-1',
+          { items: [{ saleItemId: 'item-1', quantity: 1 }] },
+          manager,
+        ),
+      ).resolves.toMatchObject({ totalAmount: '50.00' });
+    });
   });
 
   it('missing sale → 404', async () => {

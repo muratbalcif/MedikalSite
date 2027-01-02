@@ -46,6 +46,36 @@ describe("searchCatalog", () => {
     expect(searchCatalog(items, "sku-3").map((p) => p.id)).toEqual(["3"]);
   });
 
+  it("finds every word in name, brand or model, in any order and case", () => {
+    const list = [
+      product("1", "IŞIKLI Büyüteç", { brand: "Ömron", model: "M2 Basic" }),
+      product("2", "Büyüteç", { brand: "Beurer" }),
+    ];
+    const ids = (q: string) => searchCatalog(list, q).map((p) => p.id);
+    expect(ids("ışıklı")).toEqual(["1"]);
+    expect(ids("isikli BUYUTEC")).toEqual(["1"]);
+    expect(ids("omron m2")).toEqual(["1"]);
+    expect(ids("beurer büyüteç")).toEqual(["2"]);
+    expect(ids("beurer m2")).toEqual([]);
+  });
+
+  it("a top category holds the products of its sub categories", () => {
+    const sub = product("4", "Cerrahi Eldiven", {
+      category: {
+        id: "c3",
+        name: "Cerrahi",
+        path: [
+          { id: "c2", name: "Eldivenler" },
+          { id: "c3", name: "Cerrahi" },
+        ],
+      },
+    });
+    const ids = (c: string) =>
+      searchCatalog([...items, sub], "", c).map((p) => p.id);
+    expect(ids("c2")).toEqual(["4", "3"]);
+    expect(ids("c3")).toEqual(["4"]);
+  });
+
   it("filters by category without a search text", () => {
     expect(searchCatalog(items, "", "c2").map((p) => p.id)).toEqual(["3"]);
   });

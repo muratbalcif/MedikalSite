@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PosPaymentMethod, PosSaleStatus, Prisma } from '@prisma/client';
+import { seesOnlyOwnSales } from './pos-access.util';
 import { PosAdminService } from './pos-admin.service';
 
 describe('PosAdminService', () => {
@@ -176,8 +177,8 @@ describe('PosAdminService', () => {
     prisma.$transaction.mockResolvedValue([0, []]);
     await service.listSales({ page: 1, limit: 20 }, cashier);
     expect(prisma.$transaction).toHaveBeenCalled();
-    expect(service.shouldScopeToOwnSales(cashier)).toBe(true);
-    expect(service.shouldScopeToOwnSales(admin)).toBe(false);
+    expect(seesOnlyOwnSales(cashier)).toBe(true);
+    expect(seesOnlyOwnSales(admin)).toBe(false);
   });
 
   it('rejects invalid date', async () => {

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { getCustomerDetail, searchCustomers } from "../api/customers";
+import { getSelectedCustomer, searchCustomers } from "../api/customers";
 import { friendlyErrorMessage } from "../api/http";
 import { usePosStore } from "../store/pos-store";
 import { formatTry } from "../utils/money";
@@ -9,6 +9,8 @@ import { formatTry } from "../utils/money";
 export function CustomerModal({ onClose }: { onClose: () => void }) {
   const [q, setQ] = useState("");
   const [debounced, setDebounced] = useState("");
+  const [loadingId, setLoadingId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const setCustomer = usePosStore((s) => s.setCustomer);
   const customer = usePosStore((s) => s.customer);
 
@@ -22,38 +24,15 @@ export function CustomerModal({ onClose }: { onClose: () => void }) {
     queryFn: () => searchCustomers(debounced, 1, 20),
   });
 
-  async function select(id: string, fallbackName: string, phone: string | null, balance: string) {
+  async function select(id: string) {
+    setLoadingId(id);
+    setError(null);
     try {
-      const detail = await getCustomerDetail(id);
-      setCustomer({
-        id,
-        name:
-          detail.corporate?.companyName ||
-          `${detail.firstName} ${detail.lastName}` ||
-          fallbackName,
-        phone: detail.phone ?? phone,
-        balance: detail.account?.balance ?? balance,
-        creditLimit:
-          detail.corporate?.creditLimit ??
-          detail.account?.creditLimit ??
-          null,
-        allowCredit:
-          detail.corporate?.allowCredit ??
-          detail.account?.allowCredit ??
-          false,
-      });
+      setCustomer(await getSelectedCustomer(id));
       onClose();
     } catch (err) {
-      setCustomer({
-        id,
-        name: fallbackName,
-        phone,
-        balance,
-        creditLimit: null,
-        allowCredit: false,
-      });
-      console.warn(friendlyErrorMessage(err));
-      onClose();
+      setError(friendlyErrorMessage(err));
+      setLoadingId(null);
     }
   }
 
@@ -94,9 +73,8 @@ export function CustomerModal({ onClose }: { onClose: () => void }) {
               <button
                 type="button"
                 className="flex w-full flex-col rounded-xl border border-[var(--border)] px-4 py-3 text-left hover:border-[var(--primary)]"
-                onClick={() =>
-                  void select(c.id, name, c.phone, c.balance)
-                }
+                disabled={loadingId !== null}
+                onClick={() => void select(c.id)}
               >
                 <span className="font-semibold">{name}</span>
                 <span className="text-xs text-slate-500">
@@ -111,6 +89,11 @@ export function CustomerModal({ onClose }: { onClose: () => void }) {
           );
         })}
       </ul>
+      {error ? (
+        <p role="alert" className="mt-2 text-sm text-[var(--error)]">
+          {error}
+        </p>
+      ) : null}
       {listQuery.isError ? (
         <p className="mt-2 text-sm text-[var(--error)]">
           {friendlyErrorMessage(listQuery.error)}
@@ -127,7 +110,8 @@ export function ModalShell({
   wide,
 }: {
   title: string;
-  onClose: () => void;
+  /** Without it the dialog cannot be closed by hand. */
+  onClose?: () => void;
   children: ReactNode;
   wide?: boolean;
 }) {
@@ -136,8 +120,9 @@ export function ModalShell({
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
       role="dialog"
       aria-modal="true"
+      aria-label={title}
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) onClose?.();
       }}
     >
       <div
@@ -147,13 +132,15 @@ export function ModalShell({
       >
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-xl font-bold">{title}</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-100 pointer-coarse:min-h-11"
-          >
-            Kapat (ESC)
-          </button>
+          {onClose ? (
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg px-2 py-1 text-slate-600 hover:bg-slate-100 pointer-coarse:min-h-11"
+            >
+              Kapat (ESC)
+            </button>
+          ) : null}
         </div>
         {children}
       </div>

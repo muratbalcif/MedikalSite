@@ -1,84 +1,157 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { canDiscount, canRefund } from "../../api/permissions";
+import { getSelectedCustomer } from "../../api/customers";
 import { friendlyErrorMessage } from "../../api/http";
-import { createSale, lookupProducts } from "../../api/pos";
+import {
+  createSale,
+  findSaleByKey,
+  getProducts,
+  saleOutcomeUnknown,
+} from "../../api/pos";
 import { BarcodeInput } from "../../components/BarcodeInput";
-import { CartPanel } from "../../components/CartPanel";
+import { CartPanel, quantityInputId } from "../../components/CartPanel";
 import { CatalogStatus } from "../../components/CatalogStatus";
-import { CustomerModal } from "../../components/CustomerModal";
+import { CustomerModal, ModalShell } from "../../components/CustomerModal";
 import { DiscountModal } from "../../components/DiscountModal";
 import { PaymentModal } from "../../components/PaymentModal";
+import { PendingSaleModal } from "../../components/PendingSaleModal";
+import { ProductCatalog } from "../../components/ProductCatalog";
 import { ProductPickModal } from "../../components/ProductPickModal";
-import { ProductSearch } from "../../components/ProductSearch";
 import { ReturnModal } from "../../components/ReturnModal";
+import { SaleHistoryModal } from "../../components/SaleHistoryModal";
+import { SalePanel } from "../../components/SalePanel";
 import { SaleSuccessModal } from "../../components/SaleSuccessModal";
 import { Toast } from "../../components/Toast";
+import { cartSaved, closeCart, openCart } from "../../store/cart-session";
 import { searchProducts, useCatalogStore } from "../../store/catalog-store";
-import { usePosStore } from "../../store/pos-store";
-import type { AuthUser, PosProductLookup, PosSale } from "../../types/api";
+import { useFavoritesStore } from "../../store/favorites-store";
+import { usePosStore, type SaleAttempt } from "../../store/pos-store";
+import type {
+  AuthUser,
+  CreatePosPayment,
+  PosPaymentMethod,
+  PosProductLookup,
+  PosSale,
+} from "../../types/api";
+import { priceCart } from "../../utils/cart";
 import { createIdempotencyKey } from "../../utils/idempotency";
 import { money } from "../../utils/money";
+
+type Dialog =
+  | { type: "customer" }
+  | { type: "discount"; productId?: string }
+  | { type: "payment" }
+  | { type: "return"; saleNumber?: string }
+  | { type: "history" }
+  | { type: "clear" }
+  | { type: "pick"; products: PosProductLookup[] }
+  | { type: "success"; sale: PosSale };
 
 export function PosPage({
   user,
   onLogout,
+  onChangeRegister,
   onOpenLabels,
 }: {
   user: AuthUser;
   onLogout: () => void;
+  onChangeRegister?: () => void;
   /** Set only in the desktop app, which can reach the label printer. */
   onOpenLabels?: () => void;
 }) {
   const queryClient = useQueryClient();
   const barcodeRef = useRef<HTMLInputElement>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const [customerOpen, setCustomerOpen] = useState(false);
-  const [discountOpen, setDiscountOpen] = useState(false);
-  const [paymentOpen, setPaymentOpen] = useState(false);
-  const [returnOpen, setReturnOpen] = useState(false);
-  const [pickProducts, setPickProducts] = useState<PosProductLookup[] | null>(
-    null,
-  );
-  const [successSale, setSuccessSale] = useState<PosSale | null>(null);
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [search, setSearch] = useState("");
+  const [method, setMethod] = useState<PosPaymentMethod | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [pendingError, setPendingError] = useState<string | null>(null);
+  // State changes only with the next render; a second click can be faster.
+  const busy = useRef(false);
 
   const registerId = usePosStore((s) => s.registerId);
   const registerLabel = usePosStore((s) => s.registerLabel);
   const cart = usePosStore((s) => s.cart);
+  const cartDiscount = usePosStore((s) => s.cartDiscount);
   const customer = usePosStore((s) => s.customer);
-  const selectedLineId = usePosStore((s) => s.selectedLineId);
-  const addProduct = usePosStore((s) => s.addProduct);
-  const increment = usePosStore((s) => s.increment);
-  const decrement = usePosStore((s) => s.decrement);
-  const removeLine = usePosStore((s) => s.removeLine);
-  const selectLine = usePosStore((s) => s.selectLine);
-  const estimatedTotal = usePosStore((s) => s.estimatedTotal);
+  const attempt = usePosStore((s) => s.attempt);
+  const setCustomer = usePosStore((s) => s.setCustomer);
+  const setAttempt = usePosStore((s) => s.setAttempt);
   const resetSale = usePosStore((s) => s.resetSale);
-  const cartDiscountAmount = usePosStore((s) => s.cartDiscountAmount);
-  const cartDiscountPercent = usePosStore((s) => s.cartDiscountPercent);
+  const priced = useMemo(
+    () => priceCart(cart, cartDiscount),
+    [cart, cartDiscount],
+  );
+  const total = priced.grandTotal.toFixed(2);
+
+  const userId = user.id;
+  const [openedFor, setOpenedFor] = useState<string | null>(null);
+  const session = registerId ? `${userId}:${registerId}` : null;
+  const ready = openedFor === session;
+  useEffect(() => {
+    if (!registerId) return;
+    let current = true;
+    void openCart(userId, registerId).then(() => {
+      if (current) setOpenedFor(`${userId}:${registerId}`);
+    });
+    void useFavoritesStore.getState().load(registerId);
+    return () => {
+      current = false;
+      setOpenedFor(null);
+      closeCart();
+    };
+  }, [userId, registerId]);
 
   const focusBarcode = useCallback(() => {
     barcodeRef.current?.focus();
     barcodeRef.current?.select();
   }, []);
-
-  useEffect(() => {
+  const close = useCallback(() => {
+    setDialog(null);
     focusBarcode();
   }, [focusBarcode]);
 
+  useEffect(() => {
+    if (ready) focusBarcode();
+  }, [ready, focusBarcode]);
+
   const customerId = customer?.id;
+  // A saved cart holds only the id of its customer.
+  const unnamed = customer !== null && customer.balance === null;
+  useEffect(() => {
+    if (!customerId || !unnamed) return;
+    getSelectedCustomer(customerId).then(
+      (found) => {
+        if (usePosStore.getState().customer?.id === customerId) {
+          setCustomer(found);
+        }
+      },
+      (error: unknown) =>
+        setToast(`Müşteri bilgisi alınamadı: ${friendlyErrorMessage(error)}`),
+    );
+  }, [customerId, unnamed, setCustomer]);
+
   const syncedAt = useCatalogStore((s) => s.syncedAt);
   const refreshCart = useCallback(async () => {
-    const skus = usePosStore.getState().cart.map((line) => line.sku);
+    const lines = usePosStore.getState().cart;
+    if (lines.length === 0) return;
     try {
-      const found = await Promise.all(
-        skus.map((sku) => lookupProducts(sku, customerId)),
+      const found = await getProducts(
+        lines.map((line) => line.productId),
+        customerId,
       );
       // Another customer was picked meanwhile: these prices are not theirs.
       if (usePosStore.getState().customer?.id !== customerId) return;
-      if (usePosStore.getState().reprice(found.flat())) {
+      // A sent sale must stay as it was sent.
+      if (usePosStore.getState().attempt) return;
+      const ids = new Set(found.map((p) => p.id));
+      const closed = lines.filter((line) => !ids.has(line.productId));
+      if (usePosStore.getState().reprice(found)) {
         setToast("Sepetteki fiyatlar güncellendi");
+      } else if (closed.length > 0) {
+        setToast(`Satışa kapalı: ${closed.map((c) => c.name).join(", ")}`);
       }
     } catch {
       // The API checks every price again when the sale is completed.
@@ -87,11 +160,31 @@ export function PosPage({
 
   // A customer has their own prices, and a sync may have brought new ones.
   useEffect(() => {
-    void refreshCart();
-  }, [refreshCart, syncedAt]);
+    if (ready) void refreshCart();
+  }, [ready, refreshCart, syncedAt]);
+
+  const pick = useCallback(
+    (product: PosProductLookup) => {
+      if (!product.unitPrice) {
+        setToast(`Fiyatı yok: ${product.name}`);
+        return;
+      }
+      usePosStore.getState().addProduct(product);
+      const line = usePosStore
+        .getState()
+        .cart.find((c) => c.productId === product.id);
+      if (line && line.quantity > line.availableStock) {
+        setToast(
+          `Stok yetersiz: ${product.name} (${line.availableStock} adet var)`,
+        );
+      }
+      focusBarcode();
+    },
+    [focusBarcode],
+  );
 
   const lookupMutation = useMutation({
-    mutationFn: (q: string) => searchProducts(q, customer?.id),
+    mutationFn: (q: string) => searchProducts(q, customerId),
     // Must also run without a connection: it falls back to the saved list.
     networkMode: "always",
     onSuccess: (results, q) => {
@@ -100,365 +193,396 @@ export function PosPage({
         focusBarcode();
         return;
       }
-      if (results.length === 1) {
-        const p = results[0]!;
-        if (!p.unitPrice) {
-          setToast("Ürün için fiyat bulunamadı");
-          return;
-        }
-        addProduct(p);
-        focusBarcode();
-        return;
-      }
-      setPickProducts(results);
+      const code = q.trim().toLowerCase();
+      const exact = results.filter(
+        (p) => p.barcode?.toLowerCase() === code || p.sku.toLowerCase() === code,
+      );
+      if (exact.length === 1) pick(exact[0]!);
+      else if (results.length === 1) pick(results[0]!);
+      else setDialog({ type: "pick", products: results });
     },
     onError: (err) => setToast(friendlyErrorMessage(err)),
   });
 
-  const modalOpen =
-    customerOpen ||
-    discountOpen ||
-    paymentOpen ||
-    returnOpen ||
-    !!pickProducts ||
-    !!successSale;
+  const pending = attempt !== null && !submitting;
+  const modalOpen = dialog !== null || attempt !== null || !ready;
 
-  const closeModals = useCallback(() => {
-    setCustomerOpen(false);
-    setDiscountOpen(false);
-    setPaymentOpen(false);
-    setReturnOpen(false);
-    setPickProducts(null);
-    focusBarcode();
-  }, [focusBarcode]);
-
-  const openProduct = useCallback(() => {
-    focusBarcode();
-  }, [focusBarcode]);
-
-  const openCustomer = useCallback(() => {
-    setCustomerOpen(true);
-  }, []);
-
-  const openDiscount = useCallback(() => {
-    if (!canDiscount(user)) {
-      setToast("İndirim yetkisi yok (pos.discount)");
-      return;
-    }
-    setDiscountOpen(true);
-  }, [user]);
+  const openDiscount = useCallback(
+    (productId?: string) => {
+      if (!canDiscount(user)) setToast("İndirim yetkisi yok (pos.discount)");
+      else if (usePosStore.getState().cart.length === 0) setToast("Sepet boş");
+      else setDialog({ type: "discount", productId });
+    },
+    [user],
+  );
 
   const openPayment = useCallback(() => {
-    if (cart.length === 0) {
-      setToast("Sepet boş");
-      return;
-    }
-    setPaymentOpen(true);
+    if (cart.length === 0) setToast("Sepet boş");
+    else setDialog({ type: "payment" });
   }, [cart.length]);
 
-  const openReturn = useCallback(() => {
-    if (!canRefund(user)) {
-      setToast("İade yetkisi yok (pos.refund)");
-      return;
-    }
-    setReturnOpen(true);
-  }, [user]);
+  const openReturn = useCallback(
+    (saleNumber?: string) => {
+      if (!canRefund(user)) setToast("İade yetkisi yok (pos.refund)");
+      else setDialog({ type: "return", saleNumber });
+    },
+    [user],
+  );
 
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (modalOpen) {
-        if (e.key === "Escape") {
-          e.preventDefault();
-          closeModals();
-        }
-        return;
-      }
-
-      const target = e.target as HTMLElement | null;
-      const typing =
-        target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.isContentEditable);
-
-      if (e.key === "F2") {
-        e.preventDefault();
-        openProduct();
-        return;
-      }
-      if (e.key === "F4") {
-        e.preventDefault();
-        openCustomer();
-        return;
-      }
-      if (e.key === "F6") {
-        e.preventDefault();
-        openDiscount();
-        return;
-      }
-      if (e.key === "F8" || e.key === "F12") {
-        e.preventDefault();
-        openPayment();
-        return;
-      }
-      if (e.key === "F9") {
-        e.preventDefault();
-        openReturn();
-        return;
-      }
-      if (e.key === "Escape") {
-        e.preventDefault();
-        closeModals();
-        return;
-      }
-
-      if (typing && target !== barcodeRef.current) return;
-
-      if (e.key === "Delete" || e.key === "Backspace") {
-        if (selectedLineId && target === barcodeRef.current && !(barcodeRef.current?.value)) {
-          e.preventDefault();
-          removeLine(selectedLineId);
-        } else if (selectedLineId && !typing) {
-          e.preventDefault();
-          removeLine(selectedLineId);
-        }
-        return;
-      }
-      if (!typing && (e.key === "+" || e.key === "=") && selectedLineId) {
-        e.preventDefault();
-        increment(selectedLineId);
-      }
-      if (!typing && e.key === "-" && selectedLineId) {
-        e.preventDefault();
-        decrement(selectedLineId);
-      }
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [
-    modalOpen,
-    selectedLineId,
-    focusBarcode,
-    increment,
-    decrement,
-    removeLine,
-    closeModals,
-    openProduct,
-    openCustomer,
-    openDiscount,
-    openPayment,
-    openReturn,
-  ]);
-
-  async function completeSale(
-    payments: Array<{ method: "CASH" | "CARD" | "BANK_TRANSFER" | "ON_ACCOUNT"; amount: number }>,
-  ) {
-    if (!registerId || submitting) return;
-    if (cart.length === 0) {
-      setToast("Sepet boş");
-      return;
-    }
-    const hasOnAccount = payments.some((p) => p.method === "ON_ACCOUNT");
-    if (hasOnAccount && !customer) {
+  function chooseMethod(next: PosPaymentMethod) {
+    if (next === "ON_ACCOUNT" && !customer) {
       setToast("Veresiye için müşteri seçimi zorunlu");
       return;
     }
+    setMethod(next);
+  }
 
+  function finish(sale: PosSale) {
+    resetSale();
+    setMethod(null);
+    setPendingError(null);
+    setDialog({ type: "success", sale });
+    // Stock has changed.
+    void queryClient.invalidateQueries({ queryKey: ["pos-lookup"] });
+    void queryClient.invalidateQueries({ queryKey: ["pos-recent"] });
+  }
+
+  /** Sends the sale; the same attempt can be sent again without a second sale. */
+  async function send(next: SaleAttempt) {
+    if (busy.current) return;
+    busy.current = true;
     setSubmitting(true);
-    const key = createIdempotencyKey();
+    setPendingError(null);
     try {
-      const body = {
-        registerId,
-        customerId: customer?.id ?? null,
-        items: cart.map((c) => ({
-          productId: c.productId,
-          quantity: c.quantity,
-          discountAmount: money(c.lineDiscount).toNumber(),
-        })),
-        payments,
-        ...(money(cartDiscountAmount).greaterThan(0)
-          ? { cartDiscountAmount: money(cartDiscountAmount).toNumber() }
-          : {}),
-        ...(money(cartDiscountPercent).greaterThan(0)
-          ? { cartDiscountPercent: money(cartDiscountPercent).toNumber() }
-          : {}),
-      };
-      const sale = await createSale(body, key);
-      setPaymentOpen(false);
-      setSuccessSale(sale);
-      resetSale();
-      // Stock has changed.
-      void queryClient.invalidateQueries({ queryKey: ["pos-lookup"] });
-    } catch (err) {
-      setToast(friendlyErrorMessage(err));
-      await refreshCart();
+      setAttempt(next);
+      // The key must survive a crash between here and the answer.
+      await cartSaved();
+      finish(await createSale(next.body, next.key));
+    } catch (error) {
+      if (saleOutcomeUnknown(error, next.uncertain)) {
+        setAttempt({ ...next, uncertain: true });
+        setPendingError(friendlyErrorMessage(error));
+        setDialog(null);
+      } else {
+        // Refused: nothing was recorded, the cart may be changed.
+        setAttempt(null);
+        setToast(friendlyErrorMessage(error));
+        void refreshCart();
+      }
     } finally {
+      busy.current = false;
       setSubmitting(false);
     }
   }
 
+  async function checkPending() {
+    if (!attempt || busy.current) return;
+    busy.current = true;
+    setSubmitting(true);
+    setPendingError(null);
+    try {
+      const sale = await findSaleByKey(attempt.key);
+      if (sale) finish(sale);
+      else {
+        setAttempt(null);
+        setToast("Satış kaydedilmemiş. Sepet duruyor.");
+      }
+    } catch (error) {
+      setPendingError(friendlyErrorMessage(error));
+    } finally {
+      busy.current = false;
+      setSubmitting(false);
+    }
+  }
+
+  function completeSale(payments: CreatePosPayment[]) {
+    if (!registerId || busy.current || attempt) return;
+    if (cart.length === 0) {
+      setToast("Sepet boş");
+      return;
+    }
+    if (payments.some((p) => p.method === "ON_ACCOUNT") && !customer) {
+      setToast("Veresiye için müşteri seçimi zorunlu");
+      return;
+    }
+    void send({
+      key: createIdempotencyKey(),
+      uncertain: false,
+      body: {
+        registerId,
+        customerId: customer?.id ?? null,
+        items: cart.map((c, index) => ({
+          productId: c.productId,
+          quantity: c.quantity,
+          discountAmount: priced.lines[index]!.lineDiscount.toNumber(),
+        })),
+        payments,
+        ...(cartDiscount
+          ? {
+              [cartDiscount.type === "percent"
+                ? "cartDiscountPercent"
+                : "cartDiscountAmount"]: money(cartDiscount.value).toNumber(),
+            }
+          : {}),
+      },
+    });
+  }
+
+  function completeWithMethod() {
+    if (method && cart.length > 0) {
+      completeSale([{ method, amount: money(total).toNumber() }]);
+    } else {
+      openPayment();
+    }
+  }
+
+  function onKey(e: KeyboardEvent) {
+    if (modalOpen) {
+      // Without this F3, F7 or F12 would reach the browser behind the dialog.
+      if (/^F([2-9]|1[02])$/.test(e.key)) e.preventDefault();
+      if (e.key === "Escape" && dialog && !submitting) {
+        e.preventDefault();
+        close();
+      }
+      return;
+    }
+    const store = usePosStore.getState();
+    const { selectedLineId } = store;
+    const actions: Record<string, () => void> = {
+      F2: focusBarcode,
+      F3: () => setDialog({ type: "customer" }),
+      F4: () => setDialog({ type: "customer" }),
+      F6: () => openDiscount(),
+      F7: () => setDialog({ type: "history" }),
+      F8: openPayment,
+      F9: () => openReturn(),
+      F10: () => {
+        const id = selectedLineId ?? cart[cart.length - 1]?.productId;
+        if (id) document.getElementById(quantityInputId(id))?.focus();
+      },
+      F12: completeWithMethod,
+    };
+    const action = actions[e.key];
+    if (action) {
+      e.preventDefault();
+      if (!e.repeat) action();
+      return;
+    }
+
+    // The barcode field is nearly always focused; empty, it types nothing.
+    const target = e.target as HTMLElement | null;
+    const typing =
+      !!target &&
+      (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) ||
+        target.isContentEditable) &&
+      !(target === barcodeRef.current && barcodeRef.current.value === "");
+    if (typing) return;
+    // A scan must not get lost when a button was clicked before it: the focus
+    // moves first, so this character already lands in the barcode field.
+    if (/^[^\s+=-]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      barcodeRef.current?.focus();
+      return;
+    }
+    if (cart.length === 0) return;
+
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      const index = cart.findIndex((c) => c.productId === selectedLineId);
+      const next = Math.min(Math.max(index + step, 0), cart.length - 1);
+      store.selectLine(cart[next]!.productId);
+      return;
+    }
+    if (!selectedLineId) return;
+    const edits: Record<string, (id: string) => void> = {
+      Delete: store.removeLine,
+      Backspace: store.removeLine,
+      "+": store.increment,
+      "=": store.increment,
+      "-": store.decrement,
+    };
+    const edit = edits[e.key];
+    if (edit) {
+      e.preventDefault();
+      edit(selectedLineId);
+    }
+  }
+  const onKeyRef = useRef(onKey);
+  useEffect(() => {
+    onKeyRef.current = onKey;
+  });
+  useEffect(() => {
+    const listener = (e: KeyboardEvent) => onKeyRef.current(e);
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
+  }, []);
+
+  const headerButton =
+    "min-h-11 rounded-lg bg-white/15 px-3 text-sm font-medium hover:bg-white/25";
+
   return (
-    <div className="flex h-full flex-col bg-[var(--bg)]">
-      <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-[var(--border)] bg-[var(--primary)] px-5 py-3 text-white">
+    <div className="flex h-full min-h-0 flex-1 flex-col bg-[var(--bg)]">
+      <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 bg-[var(--primary-dark)] px-4 py-2 text-white">
         <div>
-          <p className="text-lg font-bold tracking-tight">ANAMUR MEDİKAL POS</p>
+          <p className="font-bold tracking-tight">ANAMUR MEDİKAL POS</p>
           <p className="text-sm text-[#f0f5f8]">
             Kasa: {registerLabel ?? "—"} · {user.firstName} {user.lastName}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2 lg:gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           <CatalogStatus />
           {onOpenLabels ? (
-            <button
-              type="button"
-              className="rounded-lg bg-white/15 px-3 py-2 text-sm font-medium hover:bg-white/25 pointer-coarse:min-h-11"
-              onClick={onOpenLabels}
-            >
+            <button type="button" className={headerButton} onClick={onOpenLabels}>
               Etiket Yönetimi
             </button>
           ) : null}
-          <button
-            type="button"
-            className="rounded-lg bg-white/15 px-3 py-2 text-sm font-medium hover:bg-white/25 pointer-coarse:min-h-11"
-            onClick={() => setCustomerOpen(true)}
-          >
-            {customer ? customer.name : "Misafir"}
-          </button>
-          <button
-            type="button"
-            className="rounded-lg bg-white/15 px-3 py-2 text-sm font-medium hover:bg-white/25 pointer-coarse:min-h-11"
-            onClick={onLogout}
-          >
+          {onChangeRegister ? (
+            <button
+              type="button"
+              className={headerButton}
+              onClick={onChangeRegister}
+            >
+              Kasa değiştir
+            </button>
+          ) : null}
+          <button type="button" className={headerButton} onClick={onLogout}>
             Çıkış
           </button>
         </div>
       </header>
 
-      {/* Upright tablets stack search over cart; both scroll on their own. */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,2fr)_minmax(0,3fr)] min-[840px]:grid-cols-[minmax(280px,0.9fr)_minmax(520px,1.4fr)] min-[840px]:grid-rows-1">
-        <section className="flex min-h-0 flex-col border-r border-[var(--border)] bg-white p-4">
-          <BarcodeInput
-            ref={barcodeRef}
-            disabled={lookupMutation.isPending}
-            onSubmit={(q) => lookupMutation.mutate(q)}
-          />
-          <ProductSearch
-            customerId={customer?.id}
-            onPick={(p) => {
-              addProduct(p);
-              focusBarcode();
-            }}
-          />
-        </section>
-
-        <CartPanel
-          total={estimatedTotal()}
-          onPay={() => setPaymentOpen(true)}
-          onSelect={selectLine}
-          selectedId={selectedLineId}
-          onInc={increment}
-          onDec={decrement}
-          onRemove={removeLine}
-        />
-      </div>
-
-      <footer className="flex flex-wrap gap-2 border-t border-[var(--border)] bg-white px-4 py-3 text-sm">
-        <ShortcutButton keys="F2" label="Ürün" onClick={openProduct} />
-        <ShortcutButton keys="F4" label="Müşteri" onClick={openCustomer} />
-        <ShortcutButton keys="F6" label="İskonto" onClick={openDiscount} />
-        <ShortcutButton keys="F8" label="Ödeme" onClick={openPayment} />
-        <ShortcutButton keys="F9" label="İade" onClick={openReturn} />
-        <ShortcutButton keys="F12" label="Satış" onClick={openPayment} />
-        <ShortcutButton keys="ESC" label="Kapat" onClick={closeModals} />
-      </footer>
+      {ready ? (
+        // An upright tablet stacks the three areas, products on top.
+        <main className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)_minmax(0,1fr)_auto] lg:grid-cols-[minmax(340px,1fr)_minmax(320px,1.2fr)_250px] lg:grid-rows-1 xl:grid-cols-[minmax(400px,1fr)_minmax(420px,1.35fr)_290px]">
+          <div className="order-2 grid min-h-0 lg:order-1">
+            <CartPanel
+              priced={priced}
+              onLineDiscount={openDiscount}
+              onQuantityDone={focusBarcode}
+            />
+          </div>
+          <section
+            aria-label="Ürünler"
+            className="order-1 flex min-h-0 flex-col bg-white p-3 lg:order-2"
+          >
+            <BarcodeInput
+              ref={barcodeRef}
+              onChange={setSearch}
+              onSubmit={(q) => lookupMutation.mutate(q)}
+            />
+            <ProductCatalog
+              search={search}
+              registerId={registerId}
+              customerId={customerId}
+              onPick={pick}
+            />
+          </section>
+          <div className="order-3 grid min-h-0">
+            <SalePanel
+              customer={customer}
+              total={total}
+              empty={cart.length === 0}
+              submitting={submitting}
+              method={method}
+              onMethod={chooseMethod}
+              onCustomer={() => setDialog({ type: "customer" })}
+              onClearCustomer={() => {
+                setCustomer(null);
+                if (method === "ON_ACCOUNT") setMethod(null);
+              }}
+              onPay={openPayment}
+              onComplete={completeWithMethod}
+              onDiscount={() => openDiscount()}
+              onReturn={() => openReturn()}
+              onHistory={() => setDialog({ type: "history" })}
+              onClear={() => setDialog({ type: "clear" })}
+            />
+          </div>
+        </main>
+      ) : (
+        <p className="p-8 text-center text-slate-600">Sepet yükleniyor…</p>
+      )}
 
       {toast ? <Toast message={toast} onClose={() => setToast(null)} /> : null}
 
-      {customerOpen ? (
-        <CustomerModal
-          onClose={() => {
-            setCustomerOpen(false);
-            focusBarcode();
-          }}
+      {pending ? (
+        <PendingSaleModal
+          busy={submitting}
+          error={pendingError}
+          onRetry={() => void send(attempt)}
+          onCheck={() => void checkPending()}
         />
       ) : null}
-      {discountOpen ? (
-        <DiscountModal
-          onClose={() => {
-            setDiscountOpen(false);
-            focusBarcode();
-          }}
-        />
+      {dialog?.type === "customer" ? <CustomerModal onClose={close} /> : null}
+      {dialog?.type === "discount" ? (
+        <DiscountModal productId={dialog.productId} onClose={close} />
       ) : null}
-      {paymentOpen ? (
+      {dialog?.type === "payment" ? (
         <PaymentModal
-          total={estimatedTotal()}
+          total={total}
+          method={method ?? undefined}
           submitting={submitting}
           hasCustomer={!!customer}
           onClose={() => {
-            if (!submitting) {
-              setPaymentOpen(false);
-              focusBarcode();
-            }
+            if (!submitting) close();
           }}
-          onConfirm={(payments) => void completeSale(payments)}
+          onConfirm={completeSale}
         />
       ) : null}
-      {returnOpen ? (
+      {dialog?.type === "return" ? (
         <ReturnModal
-          onClose={() => {
-            setReturnOpen(false);
-            focusBarcode();
+          initialSaleNumber={dialog.saleNumber}
+          onClose={close}
+          onDone={(message) => {
+            setToast(message);
+            void queryClient.invalidateQueries({ queryKey: ["pos-lookup"] });
           }}
-          onDone={(message) => setToast(message)}
         />
       ) : null}
-      {pickProducts ? (
+      {dialog?.type === "history" ? (
+        <SaleHistoryModal onClose={close} onReturn={openReturn} />
+      ) : null}
+      {dialog?.type === "clear" ? (
+        <ModalShell title="Sepet temizlensin mi?" onClose={close}>
+          <p className="text-sm">
+            {cart.length} çeşit ürün, indirimler ve müşteri seçimi kaldırılır.
+          </p>
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              className="min-h-12 rounded-xl border border-[var(--border)] font-semibold"
+              onClick={close}
+            >
+              Vazgeç
+            </button>
+            <button
+              type="button"
+              autoFocus
+              className="min-h-12 rounded-xl bg-[var(--error)] font-semibold text-white"
+              onClick={() => {
+                resetSale();
+                setMethod(null);
+                close();
+              }}
+            >
+              Temizle
+            </button>
+          </div>
+        </ModalShell>
+      ) : null}
+      {dialog?.type === "pick" ? (
         <ProductPickModal
-          products={pickProducts}
+          products={dialog.products}
           onPick={(p) => {
-            addProduct(p);
-            setPickProducts(null);
-            focusBarcode();
+            pick(p);
+            close();
           }}
-          onClose={() => {
-            setPickProducts(null);
-            focusBarcode();
-          }}
+          onClose={close}
         />
       ) : null}
-      {successSale ? (
-        <SaleSuccessModal
-          sale={successSale}
-          onNewSale={() => {
-            setSuccessSale(null);
-            focusBarcode();
-          }}
-        />
+      {dialog?.type === "success" ? (
+        <SaleSuccessModal sale={dialog.sale} onNewSale={close} />
       ) : null}
     </div>
-  );
-}
-
-function ShortcutButton({
-  keys,
-  label,
-  onClick,
-}: {
-  keys: string;
-  label: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1.5 transition-colors pointer-coarse:min-h-11 hover:bg-[#d9e8ef] hover:ring-2 hover:ring-[var(--primary)]/30 active:bg-[#d9e8ef]"
-    >
-      <kbd className="pointer-events-none rounded bg-slate-800 px-1.5 py-0.5 text-xs font-semibold text-white">
-        {keys}
-      </kbd>
-      <span className="font-medium text-slate-700">{label}</span>
-    </button>
   );
 }

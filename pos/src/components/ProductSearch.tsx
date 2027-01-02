@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { friendlyErrorMessage } from "../api/http";
-import { searchProducts, useCatalogStore } from "../store/catalog-store";
+import { categoryPath, searchProducts, useCatalogStore } from "../store/catalog-store";
 import type { PosProductLookup } from "../types/api";
 
 export function ProductSearch({
@@ -22,7 +22,7 @@ export function ProductSearch({
       [
         ...new Map(
           catalog.flatMap((p) =>
-            p.category ? [[p.category.id, p.category.name] as const] : [],
+            categoryPath(p).map((c) => [c.id, c.name] as const),
           ),
         ),
       ].sort((a, b) => a[1].localeCompare(b[1], "tr")),

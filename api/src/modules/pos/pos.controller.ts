@@ -3,7 +3,6 @@ import {
   Controller,
   Get,
   Headers,
-  NotFoundException,
   Param,
   ParseUUIDPipe,
   Post,
@@ -29,6 +28,8 @@ import {
   PosCatalogQueryDto,
   PosProductLookupDto,
   PosProductLookupQueryDto,
+  PosProductsByIdQueryDto,
+  PosRecentProductsQueryDto,
   PosRegisterDto,
   PosSaleResponseDto,
 } from './dto/pos.dto';
@@ -78,24 +79,59 @@ export class PosController {
     return this.posService.catalog(query);
   }
 
+  @Get('products')
+  @Permissions('pos.sell')
+  @ApiOperation({ summary: 'Sepetteki ürünlerin güncel fiyat ve stoğu' })
+  @ApiOkResponse({ type: [PosProductLookupDto] })
+  productsById(
+    @Query() query: PosProductsByIdQueryDto,
+  ): Promise<PosProductLookupDto[]> {
+    return this.posService.productsById(query.ids, query.customerId);
+  }
+
+  @Get('products/recent')
+  @Permissions('pos.sell')
+  @ApiOperation({ summary: 'Bu kasada son satılan ürünler' })
+  @ApiOkResponse({ type: [PosProductLookupDto] })
+  recent(
+    @Query() query: PosRecentProductsQueryDto,
+  ): Promise<PosProductLookupDto[]> {
+    return this.posService.recentProducts(query.registerId, query.customerId);
+  }
+
   @Get('sales/by-number/:saleNumber')
   @Permissions('pos.read')
   @ApiOperation({ summary: 'Satış numarası ile POS satış getir' })
   @ApiOkResponse({ type: PosSaleResponseDto })
-  async getSaleByNumber(
+  getSaleByNumber(
+    @Req() request: Request & { user: AuthenticatedUser },
     @Param('saleNumber') saleNumber: string,
   ): Promise<PosSaleResponseDto> {
-    const sale = await this.posService.getSaleByNumber(saleNumber);
-    if (!sale) throw new NotFoundException('POS satış bulunamadı');
-    return sale;
+    return this.posService.getSaleByNumber(saleNumber, request.user);
+  }
+
+  @Get('sales/by-key/:key')
+  @Permissions('pos.sell')
+  @ApiOperation({
+    summary: 'Yanıtı alınamayan satış kaydedildi mi (kendi Idempotency-Key)',
+  })
+  @ApiOkResponse({ type: PosSaleResponseDto })
+  getSaleByKey(
+    @Req() request: Request & { user: AuthenticatedUser },
+    @Param('key') key: string,
+  ): Promise<PosSaleResponseDto> {
+    return this.posService.getSaleByKey(key, request.user);
   }
 
   @Get('sales/:id')
   @Permissions('pos.read')
   @ApiOperation({ summary: 'POS satış detayı' })
   @ApiOkResponse({ type: PosSaleResponseDto })
-  getSale(@Param('id', ParseUUIDPipe) id: string): Promise<PosSaleResponseDto> {
-    return this.posService.getSaleById(id);
+  getSale(
+    @Req() request: Request & { user: AuthenticatedUser },
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<PosSaleResponseDto> {
+    return this.posService.getOwnSaleById(id, request.user);
   }
 
   @Post('sales')
@@ -110,7 +146,8 @@ export class PosController {
   @ApiHeader({
     name: 'Idempotency-Key',
     required: false,
-    description: 'Retry güvenliği — aynı key ikinci satış oluşturmaz',
+    description:
+      'Retry güvenliği — aynı key ikinci satış oluşturmaz, farklı içerikle 409',
   })
   @ApiOkResponse({ type: PosSaleResponseDto })
   createSale(

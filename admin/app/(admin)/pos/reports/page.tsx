@@ -217,7 +217,7 @@ export default function PosReportsPage() {
   ];
 
   return (
-    <ModulePage permission="pos.read">
+    <ModulePage permission="pos.register">
       <div className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>

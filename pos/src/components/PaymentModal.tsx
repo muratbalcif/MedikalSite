@@ -1,26 +1,33 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ModalShell } from "./CustomerModal";
 import type { PosPaymentMethod } from "../types/api";
 import { amountsEqual, formatTry, money, sumAmounts } from "../utils/money";
 
-const METHODS: Array<{ method: PosPaymentMethod; label: string }> = [
+export const PAYMENT_METHODS: Array<{ method: PosPaymentMethod; label: string }> = [
   { method: "CASH", label: "NAKİT" },
   { method: "CARD", label: "KART" },
   { method: "BANK_TRANSFER", label: "HAVALE/EFT" },
   { method: "ON_ACCOUNT", label: "VERESİYE" },
 ];
 
+export function paymentLabel(method: PosPaymentMethod): string {
+  return PAYMENT_METHODS.find((m) => m.method === method)!.label;
+}
+
 type Draft = { method: PosPaymentMethod; amount: string };
 
 export function PaymentModal({
   total,
   hasCustomer,
+  method = "CASH",
   submitting,
   onClose,
   onConfirm,
 }: {
   total: string;
   hasCustomer: boolean;
+  /** Starts with the whole total on this method. */
+  method?: PosPaymentMethod;
   submitting: boolean;
   onClose: () => void;
   onConfirm: (
@@ -28,7 +35,7 @@ export function PaymentModal({
   ) => void;
 }) {
   const [drafts, setDrafts] = useState<Draft[]>([
-    { method: "CASH", amount: total },
+    { method, amount: total },
   ]);
   const [error, setError] = useState<string | null>(null);
 
@@ -69,11 +76,15 @@ export function PaymentModal({
       setError("Veresiye için müşteri seçimi zorunlu");
       return;
     }
+    if (drafts.some((d) => money(d.amount || 0).decimalPlaces() > 2)) {
+      setError("Ödeme tutarları en fazla 2 ondalık olabilir");
+      return;
+    }
     if (!amountsEqual(paid, total)) {
       setError(`Ödeme toplamı (${formatTry(paid)}) satış tutarıyla eşleşmiyor`);
       return;
     }
-    if (drafts.some((d) => money(d.amount).lessThanOrEqualTo(0))) {
+    if (drafts.some((d) => money(d.amount || 0).lessThanOrEqualTo(0))) {
       setError("Ödeme tutarları pozitif olmalı");
       return;
     }
@@ -85,13 +96,25 @@ export function PaymentModal({
     );
   }
 
+  const confirmRef = useRef(confirm);
+  confirmRef.current = confirm;
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== "F12") return;
+      e.preventDefault();
+      if (!submitting) confirmRef.current();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [submitting]);
+
   return (
-    <ModalShell title="Ödeme (F8 / F12)" onClose={onClose} wide>
+    <ModalShell title="Ödeme (F8)" onClose={onClose} wide>
       <p className="text-sm text-slate-500">Toplam</p>
       <p className="text-4xl font-bold tabular-nums">{formatTry(total)}</p>
 
       <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {METHODS.map((m) => (
+        {PAYMENT_METHODS.map((m) => (
           <button
             key={m.method}
             type="button"
@@ -106,24 +129,48 @@ export function PaymentModal({
 
       <div className="mt-4 space-y-2">
         <p className="text-xs font-semibold uppercase text-slate-500">
-          Ödeme satırları (split)
+          Ödeme satırları
         </p>
         {drafts.map((d, i) => (
           <div key={`${d.method}-${i}`} className="flex items-center gap-2">
-            <span className="w-32 text-sm font-medium">{d.method}</span>
+            <span className="w-32 text-sm font-medium">
+              {paymentLabel(d.method)}
+            </span>
             <input
               type="number"
               min={0.01}
               step="0.01"
               disabled={submitting}
               value={d.amount}
+              autoFocus={i === 0}
+              aria-label={`${paymentLabel(d.method)} tutarı`}
+              onFocus={(e) => e.target.select()}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  confirm();
+                }
+              }}
               onChange={(e) => updateAmount(i, e.target.value)}
               className="flex-1 rounded-xl border border-[var(--border)] px-3 py-2 tabular-nums"
             />
+            {drafts.length > 1 ? (
+              <button
+                type="button"
+                disabled={submitting}
+                aria-label={`${paymentLabel(d.method)} satırını sil`}
+                className="h-11 w-11 rounded-lg text-[var(--error)] hover:bg-red-50"
+                onClick={() =>
+                  setDrafts((prev) => prev.filter((_, j) => j !== i))
+                }
+              >
+                ✕
+              </button>
+            ) : null}
           </div>
         ))}
         <div className="flex flex-wrap gap-2 pt-1">
-          {METHODS.map((m) => (
+          {PAYMENT_METHODS.map((m) => (
             <button
               key={`add-${m.method}`}
               type="button"
@@ -162,7 +209,7 @@ export function PaymentModal({
         onClick={confirm}
         className="mt-5 w-full rounded-2xl bg-[var(--primary)] py-4 text-lg font-bold text-white hover:bg-[var(--primary-dark)]"
       >
-        {submitting ? "Satış işleniyor…" : "SATIŞI TAMAMLA"}
+        {submitting ? "Satış işleniyor…" : "SATIŞI TAMAMLA (F12)"}
       </button>
     </ModalShell>
   );

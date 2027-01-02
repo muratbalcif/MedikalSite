@@ -47,7 +47,13 @@ export interface PosProductLookup {
   /** Missing while the API is older than this client. */
   brand?: string | null;
   /** Missing while the API is older than this client. */
-  category?: { id: string; name: string } | null;
+  category?: {
+    id: string;
+    name: string;
+    path?: { id: string; name: string }[];
+  } | null;
+  model?: string | null;
+  imageUrl?: string | null;
 }
 
 export interface PosCatalogPage {
@@ -139,6 +145,19 @@ export interface CreatePosSaleRequest {
   cartDiscountAmount?: number;
   cartDiscountPercent?: number;
   note?: string;
+}
+
+/** Row of GET /admin/pos/sales. */
+export interface PosSaleListItem {
+  id: string;
+  saleNumber: string;
+  createdAt: string;
+  registerName: string;
+  cashierName: string;
+  customerName: string | null;
+  grandTotal: string;
+  status: PosSaleStatus;
+  paymentMethods: PosPaymentMethod[];
 }
 
 export interface PosReturn {

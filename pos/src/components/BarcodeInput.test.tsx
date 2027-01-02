@@ -20,6 +20,24 @@ describe("BarcodeInput", () => {
     expect((input as HTMLInputElement).value).toBe("");
   });
 
+  it("submits on Tab from a scanner; an empty field lets Tab move on", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(
+      <>
+        <BarcodeInput onSubmit={onSubmit} />
+        <button type="button">Sonraki</button>
+      </>,
+    );
+    const input = screen.getByPlaceholderText(/Barkod okutun/);
+    await user.type(input, "869{Tab}");
+    expect(onSubmit).toHaveBeenCalledWith("869");
+    expect(input).toHaveFocus();
+    await user.tab();
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(input).not.toHaveFocus();
+  });
+
   it("asks for the on-screen keyboard only after a tap", async () => {
     const user = userEvent.setup();
     const ref = createRef<HTMLInputElement>();

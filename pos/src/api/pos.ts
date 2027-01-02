@@ -2,11 +2,13 @@ import { posRequest } from "./http";
 import type {
   CreatePosReturnRequest,
   CreatePosSaleRequest,
+  Paginated,
   PosCatalogPage,
   PosProductLookup,
   PosRegister,
   PosReturn,
   PosSale,
+  PosSaleListItem,
 } from "../types/api";
 
 export function listRegisters(): Promise<PosRegister[]> {
@@ -23,6 +25,38 @@ export function lookupProducts(
   if (customerId) params.set("customerId", customerId);
   if (categoryId) params.set("categoryId", categoryId);
   return posRequest<PosProductLookup[]>(`/pos/products/lookup?${params}`);
+}
+
+/** Current price and stock; products that can no longer be sold are missing. */
+export async function getProducts(
+  ids: string[],
+  customerId?: string | null,
+): Promise<PosProductLookup[]> {
+  const pages: Promise<PosProductLookup[]>[] = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    const params = new URLSearchParams({ ids: ids.slice(i, i + 100).join(",") });
+    if (customerId) params.set("customerId", customerId);
+    pages.push(posRequest<PosProductLookup[]>(`/pos/products?${params}`));
+  }
+  return (await Promise.all(pages)).flat();
+}
+
+export function getRecentProducts(
+  registerId: string,
+): Promise<PosProductLookup[]> {
+  return posRequest<PosProductLookup[]>(
+    `/pos/products/recent?registerId=${registerId}`,
+  );
+}
+
+/** A cashier gets own sales only; the API decides. */
+export function listSales(
+  page: number,
+  search: string,
+): Promise<Paginated<PosSaleListItem>> {
+  const params = new URLSearchParams({ page: String(page), limit: "20" });
+  if (search) params.set("search", search);
+  return posRequest<Paginated<PosSaleListItem>>(`/admin/pos/sales?${params}`);
 }
 
 export function fetchCatalogPage(cursor?: string): Promise<PosCatalogPage> {
@@ -49,7 +83,37 @@ export function createSale(
     method: "POST",
     body,
     headers: { "Idempotency-Key": idempotencyKey },
+    // A request that hangs ends as "no answer" and can be tried again safely.
+    signal: AbortSignal.timeout(30_000),
   });
+}
+
+/** The sale recorded with this key, or null when the API has none. */
+export async function findSaleByKey(key: string): Promise<PosSale | null> {
+  try {
+    return await posRequest<PosSale>(
+      `/pos/sales/by-key/${encodeURIComponent(key)}`,
+    );
+  } catch (error) {
+    const { status, message } = error as { status?: number; message?: string };
+    // An API without this address answers 404 too, and that proves nothing.
+    if (status === 404 && message === "POS satış bulunamadı") return null;
+    throw error;
+  }
+}
+
+/**
+ * Whether the sale may have been recorded although this error came back. A
+ * refusal such as 401 says nothing about an earlier try that got no answer.
+ */
+export function saleOutcomeUnknown(
+  error: unknown,
+  triedBefore: boolean,
+): boolean {
+  const status = (error as { status?: unknown } | null)?.status;
+  if (typeof status !== "number" || status === 0) return true;
+  if (status === 408 || status >= 500) return true;
+  return triedBefore && [401, 403, 429].includes(status);
 }
 
 export function createReturn(
