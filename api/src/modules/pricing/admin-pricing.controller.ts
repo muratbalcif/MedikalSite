@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -23,6 +24,12 @@ import { PermissionsGuard } from '../admin/guards/permissions.guard';
 import { AuditService } from '../audit/audit.service';
 import { JwtAccessGuard } from '../auth/guards/jwt-access.guard';
 import { AuthenticatedUser } from '../auth/types/authenticated-user.type';
+import { BulkPriceService } from './bulk-price.service';
+import {
+  ApplyBulkPriceDto,
+  BulkPriceDto,
+  BulkPricePreviewDto,
+} from './dto/bulk-price.dto';
 import {
   CreateCustomerPriceDto,
   CreateProductPriceDto,
@@ -41,7 +48,28 @@ export class AdminPricingController {
   constructor(
     private readonly priceService: PriceService,
     private readonly audit: AuditService,
+    private readonly bulkPrices: BulkPriceService,
   ) {}
+
+  @Post('bulk/preview')
+  @HttpCode(200)
+  @Permissions('pricing.update')
+  @ApiOperation({ summary: 'Preview a bulk retail price change (no writes)' })
+  @ApiOkResponse({ type: BulkPricePreviewDto })
+  previewBulkPrices(@Body() dto: BulkPriceDto): Promise<BulkPricePreviewDto> {
+    return this.bulkPrices.preview(dto);
+  }
+
+  @Post('bulk/apply')
+  @HttpCode(200)
+  @Permissions('pricing.update')
+  @ApiOperation({ summary: 'Apply a previewed bulk retail price change' })
+  applyBulkPrices(
+    @Body() dto: ApplyBulkPriceDto,
+    @Req() request: Request & { user: AuthenticatedUser },
+  ): Promise<{ updated: number }> {
+    return this.bulkPrices.apply(dto, request.user.id);
+  }
 
   @Get('products/:productId')
   @Permissions('pricing.read')

@@ -34,6 +34,13 @@ validUntil
 
 Driven by backend `User.userType`, not client claims.
 
+## Toplu zam / indirim
+
+- Admin: **Fiyatlandırma → Toplu zam / indirim** veya ürün listesinde seçim → **Zam / indirim** (`pricing.update`)
+- `POST /admin/pricing/bulk/preview` yazmaz; `POST /admin/pricing/bulk/apply` önizlemenin `fingerprint` değerini ister. Fiyatlar arada değiştiyse veya istek tekrarlandıysa 409 döner, yani aynı zam iki kez uygulanamaz
+- Yalnız geçerli `RETAIL` satırını kalıcı olarak değiştirir; süreli indirim için [campaigns.md](./campaigns.md)
+- Eski ve yeni fiyatlar `audit_logs` → `PRODUCT_PRICES_BULK_UPDATED` → `metadata.changes` içinde `[priceId, eski, yeni]` olarak durur
+
 ## Security
 
 Client must not send `price`, `discountAmount`, `campaignId`, or computed totals for authority.  
