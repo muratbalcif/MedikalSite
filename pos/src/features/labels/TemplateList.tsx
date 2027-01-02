@@ -1,5 +1,5 @@
 import { buttonClass, LabelPreview, primaryClass } from "./controls";
-import { isBuiltin, withSamples, EMPTY_DATA, type LabelTemplate } from "./label-model";
+import { isBuiltin, sizeText, withSamples, EMPTY_DATA, type LabelTemplate } from "./label-model";
 import { allTemplates, useLabelStore } from "./label-store";
 
 const SAMPLE = withSamples(EMPTY_DATA);
@@ -40,7 +40,7 @@ export function TemplateList({
           <div>
             <h2 className="font-semibold">{t.name}</h2>
             <p className="text-xs text-slate-500">
-              {t.widthMm} × {t.heightMm} mm ·{" "}
+              {sizeText(t)} ·{" "}
               {isBuiltin(t)
                 ? "Hazır şablon"
                 : `Güncelleme: ${new Date(t.updatedAt).toLocaleString("tr-TR")}`}

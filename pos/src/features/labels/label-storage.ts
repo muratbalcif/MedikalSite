@@ -41,7 +41,7 @@ function read(key: string): unknown {
 }
 
 /** Unreadable entries are skipped, and the original text is kept aside. */
-function readList<T>(key: string, schema: z.ZodType<T>): T[] {
+function readList<T>(key: string, schema: z.ZodType<T, z.ZodTypeDef, unknown>): T[] {
   const value = read(key);
   if (value === undefined) return [];
   const list = Array.isArray(value) ? value : [];

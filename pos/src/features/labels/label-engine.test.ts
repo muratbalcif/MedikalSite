@@ -20,7 +20,7 @@ import { barcodeModule, layoutText } from "./label-render";
 import { encodeQr } from "./qr";
 import { buildCalibrationJob, buildLabelJob, packBitmap } from "./tspl";
 
-const t40 = BUILTIN_TEMPLATES[0]!;
+const t40 = BUILTIN_TEMPLATES.find((t) => t.id === "builtin-40x30")!;
 const media = { gapMm: 2, density: 8, direction: 0 as const };
 const ascii = (b: Uint8Array) => String.fromCharCode(...b);
 
@@ -84,6 +84,15 @@ describe("label size", () => {
   });
   it("turns the design surface, not the stock", () => {
     expect(designSize({ ...t40, rotated: true })).toEqual({ w: 30, h: 40 });
+  });
+  it("designs one piece of a perforated label", () => {
+    const four = { ...t40, heightMm: 80, rows: 4 };
+    expect(designSize(four)).toEqual({ w: 40, h: 20 });
+    expect(designSize({ ...four, rotated: true })).toEqual({ w: 20, h: 40 });
+  });
+  it("opens templates saved before pieces existed", () => {
+    const { rows: _rows, ...old } = t40;
+    expect(templateSchema.parse(old).rows).toBe(1);
   });
 });
 

@@ -56,6 +56,7 @@ User needs `pos.sell` (or `POS_CASHIER` / `SUPER_ADMIN`).
 - [ ] Printer listed with driver name and USB port
 - [ ] Test label: frame, text and barcode come out
 - [ ] Sensor calibration stops exactly at a label edge
+- [ ] 40 × 80 four-piece template: each design sits inside its own perforated piece, all four barcodes scan
 - [ ] 40 × 30 template with a real product: black on white (not inverted), Turkish letters and ₺ correct
 - [ ] Printed size and margins measured with a ruler
 - [ ] EAN-13, CODE128 and QR read by the till's scanner
