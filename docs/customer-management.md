@@ -32,6 +32,7 @@ Search (server-side): name, email, phone, company, tax number.
 
 - Passwords are **never** imported.
 - Imported users get a random unusable hash + `CUSTOMER_INVITE` email outbox event.
+- A row without email needs `customerCode` (Cari Kodu). It is stored with an undeliverable `…@cari.anamurmedikal.invalid` address, shown as empty, never emailed, and cannot log in. Rows whose code or phone already exists are skipped, so a list can be imported again.
 - Corporate invite uses the same activation/reset foundation (`forgotPassword` messaging).
 
 ## Customer pricing

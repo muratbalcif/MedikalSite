@@ -1185,12 +1185,13 @@ export const customersAdminService = {
     rows: Array<{
       firstName: string;
       lastName: string;
-      email: string;
+      email?: string;
       phone?: string;
       userType?: string;
       companyName?: string;
       taxNumber?: string;
       taxOffice?: string;
+      customerCode?: string;
     }>,
   ) {
     return apiRequest<{

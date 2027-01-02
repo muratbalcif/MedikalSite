@@ -17,6 +17,10 @@ import {
   PaginatedResponseDto,
   buildPaginatedResponse,
 } from '../../common/dto/pagination.dto';
+import {
+  hasRealEmail,
+  noEmailAddress,
+} from '../../common/utils/customer-email.util';
 import { toMoneyString } from '../../common/utils/money.util';
 import { csvEscape } from '../../common/utils/security.util';
 import { AuditService } from '../audit/audit.service';
@@ -27,6 +31,10 @@ import { CustomersService } from './customers.service';
 
 export type CustomerListFilter =
   'INDIVIDUAL' | 'CORPORATE' | 'ACTIVE' | 'INACTIVE' | 'DEBTOR' | 'CREDITOR';
+
+/** Last ten digits, so 0532…, +90 532… and spaced numbers are the same. */
+const phoneKey = (phone?: string | null) =>
+  (phone ?? '').replace(/\D/g, '').slice(-10);
 
 @Injectable()
 export class AdminCustomersService {
@@ -113,7 +121,7 @@ export class AdminCustomersService {
           id: u.id,
           firstName: u.firstName,
           lastName: u.lastName,
-          email: u.email,
+          email: hasRealEmail(u.email) ? u.email : '',
           phone: u.phone,
           userType: u.userType,
           status: u.status,
@@ -143,22 +151,26 @@ export class AdminCustomersService {
     if (filter === 'INACTIVE') {
       where.status = { in: [UserStatus.INACTIVE, UserStatus.BLOCKED] };
     }
-    if (search?.trim()) {
-      const q = search.trim();
-      where.OR = [
-        { firstName: { contains: q, mode: 'insensitive' } },
-        { lastName: { contains: q, mode: 'insensitive' } },
-        { email: { contains: q, mode: 'insensitive' } },
-        { phone: { contains: q, mode: 'insensitive' } },
-        {
-          corporateCustomer: {
-            OR: [
-              { companyName: { contains: q, mode: 'insensitive' } },
-              { taxNumber: { contains: q, mode: 'insensitive' } },
-            ],
+    const words = search?.trim().split(/\s+/).filter(Boolean) ?? [];
+    if (words.length) {
+      // Every word must match somewhere, so "ad soyad" finds split names. The
+      // upper-case form covers ı/I, which the database does not treat as equal.
+      where.AND = words.map((word) => ({
+        OR: [word, word.toLocaleUpperCase('tr-TR')].flatMap((q) => [
+          { firstName: { contains: q, mode: 'insensitive' as const } },
+          { lastName: { contains: q, mode: 'insensitive' as const } },
+          { email: { contains: q, mode: 'insensitive' as const } },
+          { phone: { contains: q, mode: 'insensitive' as const } },
+          {
+            corporateCustomer: {
+              OR: [
+                { companyName: { contains: q, mode: 'insensitive' as const } },
+                { taxNumber: { contains: q, mode: 'insensitive' as const } },
+              ],
+            },
           },
-        },
-      ];
+        ]),
+      }));
     }
     return where;
   }
@@ -198,7 +210,7 @@ export class AdminCustomersService {
       id: user.id,
       firstName: user.firstName,
       lastName: user.lastName,
-      email: user.email,
+      email: hasRealEmail(user.email) ? user.email : '',
       phone: user.phone,
       userType: user.userType,
       status: user.status,
@@ -518,8 +530,9 @@ export class AdminCustomersService {
   async importCustomers(
     rows: Array<{
       firstName: string;
-      lastName: string;
-      email: string;
+      lastName?: string;
+      email?: string;
+      customerCode?: string;
       phone?: string;
       userType?: string;
       companyName?: string;
@@ -534,26 +547,49 @@ export class AdminCustomersService {
       status: 'created' | 'skipped' | 'error';
       error?: string;
     }> = [];
+    const knownPhones = rows.some((r) => !r.email)
+      ? new Set(
+          (
+            await this.prisma.user.findMany({
+              where: { phone: { not: null } },
+              select: { phone: true },
+            })
+          ).map((u) => phoneKey(u.phone)),
+        )
+      : new Set<string>();
 
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i];
       try {
-        if (!row.email || !row.firstName || !row.lastName) {
+        if (!row.firstName || (!row.email && !row.customerCode)) {
           results.push({
             row: i + 1,
             email: row.email ?? '',
             status: 'error',
-            error: 'firstName, lastName, email required',
+            error: 'firstName and email or customerCode required',
           });
           continue;
         }
+        const email = row.email
+          ? row.email.toLowerCase()
+          : noEmailAddress(row.customerCode!);
         const existing = await this.prisma.user.findUnique({
-          where: { email: row.email.toLowerCase() },
+          where: { email },
         });
+        const phone = phoneKey(row.phone);
+        if (!existing && !row.email && phone && knownPhones.has(phone)) {
+          results.push({
+            row: i + 1,
+            email: '',
+            status: 'skipped',
+            error: 'phone already exists',
+          });
+          continue;
+        }
         if (existing) {
           results.push({
             row: i + 1,
-            email: row.email,
+            email: row.email ?? '',
             status: 'skipped',
             error: 'already exists',
           });
@@ -567,7 +603,7 @@ export class AdminCustomersService {
           if (!row.companyName || !row.taxNumber || !row.taxOffice) {
             results.push({
               row: i + 1,
-              email: row.email,
+              email: row.email ?? '',
               status: 'error',
               error: 'corporate requires companyName, taxNumber, taxOffice',
             });
@@ -578,13 +614,14 @@ export class AdminCustomersService {
         const passwordHash = await argon2.hash(tempPassword);
         const user = await this.prisma.user.create({
           data: {
-            email: row.email.toLowerCase(),
+            email,
             passwordHash,
             firstName: row.firstName,
-            lastName: row.lastName,
+            lastName: row.lastName ?? '',
             phone: row.phone,
             userType,
-            status: UserStatus.INACTIVE,
+            // Nobody can activate an account that has no email; it cannot log in either.
+            status: row.email ? UserStatus.INACTIVE : UserStatus.ACTIVE,
           },
         });
         if (userType === UserType.CORPORATE) {
@@ -595,17 +632,23 @@ export class AdminCustomersService {
             taxOffice: row.taxOffice!,
           });
         }
-        await this.emailOutbox.enqueue({
-          event: 'CUSTOMER_INVITE',
-          toEmail: user.email,
-          subject: 'Anamur Acil Medikal hesabınız oluşturuldu.',
-          payload: {
-            firstName: user.firstName,
-            invite: true,
-            activationRequired: true,
-          },
+        if (row.email) {
+          await this.emailOutbox.enqueue({
+            event: 'CUSTOMER_INVITE',
+            toEmail: user.email,
+            subject: 'Anamur Acil Medikal hesabınız oluşturuldu.',
+            payload: {
+              firstName: user.firstName,
+              invite: true,
+              activationRequired: true,
+            },
+          });
+        }
+        results.push({
+          row: i + 1,
+          email: row.email ?? '',
+          status: 'created',
         });
-        results.push({ row: i + 1, email: row.email, status: 'created' });
       } catch (error) {
         results.push({
           row: i + 1,

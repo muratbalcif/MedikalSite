@@ -11,6 +11,7 @@ import {
   PaginatedResponseDto,
   buildPaginatedResponse,
 } from '../../common/dto/pagination.dto';
+import { hasRealEmail } from '../../common/utils/customer-email.util';
 import { EnvironmentVariables } from '../../config/env.validation';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -98,6 +99,7 @@ export class EmailOutboxService implements OnModuleInit, OnModuleDestroy {
     eventKey?: string;
     correlationId?: string;
   }): Promise<{ created: boolean }> {
+    if (!hasRealEmail(input.toEmail)) return { created: false };
     const eventKey =
       input.eventKey ??
       this.buildEventKey(input.event, input.toEmail, input.payload);
