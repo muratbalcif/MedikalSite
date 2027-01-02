@@ -28,6 +28,8 @@ export async function loginViaUi(
   await page.getByLabel("Şifre").fill(password);
   await page.getByRole("button", { name: /Giriş yap/i }).click();
   await expect(page).toHaveURL(/dashboard/, { timeout: 20_000 });
+  // The menu groups start closed.
+  await page.getByRole("button", { name: "Tümünü aç" }).click();
 }
 
 export async function loginApi(
