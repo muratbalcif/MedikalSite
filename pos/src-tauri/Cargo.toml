@@ -1,6 +1,6 @@
 [package]
 name = "anamurmedikal-pos"
-version = "1.1.0"
+version = "1.2.0"
 description = "Anamur Medikal Windows POS"
 authors = ["Anamur Medikal"]
 edition = "2021"
