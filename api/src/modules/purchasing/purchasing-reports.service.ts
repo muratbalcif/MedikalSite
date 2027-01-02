@@ -1,6 +1,15 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import * as XLSX from 'xlsx';
+import {
+  Cell,
+  date,
+  MAX_ROWS,
+  money,
+  number,
+  Report,
+  text,
+  toWorkbook,
+} from '../../common/utils/report.util';
 import { AuthenticatedUser } from '../auth/types/authenticated-user.type';
 import { StockAccessService } from '../inventory/stock-access.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -16,16 +25,6 @@ import {
   openInvoice,
   SuppliersService,
 } from './suppliers.service';
-
-type Cell = string | number | null;
-type Column = { label: string; kind: 'text' | 'money' | 'number' | 'date' };
-export type Report = { title: string; columns: Column[]; rows: Cell[][] };
-
-const MAX_ROWS = 10_000;
-const text = (label: string): Column => ({ label, kind: 'text' });
-const money = (label: string): Column => ({ label, kind: 'money' });
-const number = (label: string): Column => ({ label, kind: 'number' });
-const date = (label: string): Column => ({ label, kind: 'date' });
 
 const STATUS = { DRAFT: 'Taslak', APPROVED: 'Onaylı', CANCELLED: 'İptal' };
 const METHOD = {
@@ -373,27 +372,7 @@ export class PurchasingReportsService {
     query: ReportQueryDto,
     actor: AuthenticatedUser,
   ): Promise<Buffer> {
-    const { columns, rows } = await this.report(kind, query, actor);
-    const sheet = XLSX.utils.aoa_to_sheet([
-      columns.map((column) => column.label),
-      ...rows.map((row) =>
-        row.map((cell, index) =>
-          cell === null
-            ? null
-            : columns[index].kind === 'money'
-              ? { t: 'n', v: Number(cell), z: '#,##0.00' }
-              : columns[index].kind === 'number'
-                ? Number(cell)
-                : cell,
-        ),
-      ),
-    ]);
-    sheet['!cols'] = columns.map((column, index) => ({
-      wch: index === 0 || column.kind === 'text' ? 28 : 18,
-    }));
-    const book = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(book, sheet, 'Rapor');
-    return XLSX.write(book, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+    return toWorkbook(await this.report(kind, query, actor));
   }
 
   /** Approved documents in the range that the user may see. */

@@ -30,13 +30,14 @@ export const formatDay = (day: string | null) =>
 /** The calendar day of this computer, as date fields write it. */
 export const today = () => new Date().toLocaleDateString("en-CA");
 
-/** A purchase also changes stock, so the stock screens are read again too. */
+/** One change shows on many screens, so all of them are read again. */
 export function useRefresh() {
   const client = useQueryClient();
   return () =>
     Promise.all([
       client.invalidateQueries({ queryKey: ["purchasing"] }),
       client.invalidateQueries({ queryKey: ["stock"] }),
+      client.invalidateQueries({ queryKey: ["crm"] }),
     ]);
 }
 
@@ -207,15 +208,19 @@ export function SupplierChooser({
 export function ExportButtons({
   kind,
   params,
+  service = purchasingService,
+  permission = "supplier.report",
 }: {
   kind: string;
   params: Params;
+  service?: Pick<typeof purchasingService, "report" | "excel">;
+  permission?: string;
 }) {
   const { can } = usePermissions();
   const run = useMutation({
     mutationFn: async (target: "excel" | "print") => {
-      if (target === "excel") return purchasingService.excel(kind, params);
-      const report = await purchasingService.report(kind, params);
+      if (target === "excel") return service.excel(kind, params);
+      const report = await service.report(kind, params);
       const { from, to } = params as Record<string, string | undefined>;
       const range =
         from || to
@@ -227,7 +232,7 @@ export function ExportButtons({
       );
     },
   });
-  if (!can("supplier.report")) return null;
+  if (!can(permission)) return null;
   return (
     <>
       <Button disabled={run.isPending} onClick={() => run.mutate("excel")}>

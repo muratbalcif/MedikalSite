@@ -50,7 +50,8 @@ export class LoggingInterceptor implements NestInterceptor {
       level: statusCode >= 500 ? 'error' : 'info',
       requestId: request.requestId,
       method: request.method,
-      path: request.originalUrl,
+      // Searches carry names and phone numbers, which stay out of the log.
+      path: request.originalUrl.split('?')[0],
       statusCode,
       durationMs,
       userId: request.user?.id,

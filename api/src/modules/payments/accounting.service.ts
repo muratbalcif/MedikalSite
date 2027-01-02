@@ -69,6 +69,10 @@ export class AccountingService {
     referenceType?: AccountReferenceType | null;
     referenceId?: string | null;
     createdBy?: string | null;
+    /** Day of the document, when it is not today. */
+    date?: Date | null;
+    /** When this debt must be paid. */
+    dueDate?: Date | null;
     tx?: Prisma.TransactionClient;
   }): Promise<{ created: boolean; balanceAfter?: string }> {
     const run = async (client: Prisma.TransactionClient) => {
@@ -86,7 +90,7 @@ export class AccountingService {
       }
 
       // Serialize per-customer ledger writes to keep balanceAfter correct.
-      await client.$executeRaw`SELECT id FROM users WHERE id = CAST(${input.userId} AS uuid) FOR UPDATE`;
+      await this.lockCustomer(client, input.userId);
 
       const current = await this.computeBalanceWithClient(client, input.userId);
       const amount = new Prisma.Decimal(input.amount);
@@ -108,6 +112,8 @@ export class AccountingService {
             referenceId: input.referenceId ?? null,
             balanceAfter,
             createdBy: input.createdBy ?? null,
+            date: input.date ?? null,
+            dueDate: input.dueDate ?? null,
           },
         });
         return { created: true, balanceAfter: toMoneyString(balanceAfter) };
@@ -126,6 +132,31 @@ export class AccountingService {
       return run(input.tx);
     }
     return this.prisma.$transaction((tx) => run(tx));
+  }
+
+  /** Everything that changes one account happens one after the other. */
+  async lockCustomer(
+    client: Prisma.TransactionClient,
+    userId: string,
+  ): Promise<void> {
+    await client.$executeRaw`SELECT id FROM users WHERE id = CAST(${userId} AS uuid) FOR UPDATE`;
+  }
+
+  /** Companies keep their terms in CorporateCustomer, individuals in the profile. */
+  async creditTerms(
+    userId: string,
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<{
+    allowCredit: boolean;
+    creditLimit: Prisma.Decimal | null;
+    paymentTermDays: number;
+  } | null> {
+    return (
+      (await client.corporateCustomer.findUnique({ where: { userId } })) ??
+      (await client.customerProfile.findUnique({
+        where: { customerId: userId },
+      }))
+    );
   }
 
   private async computeBalanceWithClient(
@@ -177,9 +208,7 @@ export class AccountingService {
       }
     }
     const balance = debit.sub(credit);
-    const corporate = await this.prisma.corporateCustomer.findUnique({
-      where: { userId },
-    });
+    const terms = await this.creditTerms(userId);
     const overdueAmount = await this.computeOverdueAmount(userId);
 
     return {
@@ -188,11 +217,9 @@ export class AccountingService {
       balance: toMoneyString(balance),
       currency: 'TRY',
       overdueAmount: toMoneyString(overdueAmount),
-      creditLimit: corporate?.creditLimit
-        ? toMoneyString(corporate.creditLimit)
-        : null,
-      allowCredit: corporate?.allowCredit ?? false,
-      paymentTermDays: corporate?.paymentTermDays ?? null,
+      creditLimit: terms?.creditLimit ? toMoneyString(terms.creditLimit) : null,
+      allowCredit: terms?.allowCredit ?? false,
+      paymentTermDays: terms?.paymentTermDays ?? null,
     };
   }
 
@@ -213,7 +240,9 @@ export class AccountingService {
   /**
    * Credit-limit gate for cari (allowCredit) sales only.
    * Bank-transfer prepaid (allowCredit=false) skips this check.
-   * Pass `tx` when called inside an open interactive transaction (e.g. POS checkout).
+   * Pass `tx` when called inside an open interactive transaction (POS checkout):
+   * it locks the account, so two sales at once cannot both use the same limit,
+   * and it knows the terms of individuals, whose web orders are always prepaid.
    */
   async assertCreditLimitAllows(
     userId: string,
@@ -221,20 +250,21 @@ export class AccountingService {
     tx?: Prisma.TransactionClient,
   ): Promise<void> {
     const client = tx ?? this.prisma;
-    const corporate = await client.corporateCustomer.findUnique({
-      where: { userId },
-    });
-    if (!corporate?.allowCredit) {
+    if (tx) await this.lockCustomer(tx, userId);
+    const terms = tx
+      ? await this.creditTerms(userId, tx)
+      : await client.corporateCustomer.findUnique({ where: { userId } });
+    if (!terms?.allowCredit) {
       return;
     }
-    if (corporate.creditLimit == null) {
+    if (terms.creditLimit == null) {
       return;
     }
     const balance = await this.computeBalanceWithClient(client, userId);
     const projected = balance.add(new Prisma.Decimal(newOrderAmount));
-    if (projected.greaterThan(corporate.creditLimit)) {
+    if (projected.greaterThan(terms.creditLimit)) {
       throw new BadRequestException(
-        `Credit limit exceeded: balance ${toMoneyString(balance)} + order ${toMoneyString(newOrderAmount)} > limit ${toMoneyString(corporate.creditLimit)}`,
+        `Credit limit exceeded: balance ${toMoneyString(balance)} + order ${toMoneyString(newOrderAmount)} > limit ${toMoneyString(terms.creditLimit)}`,
       );
     }
   }
@@ -311,11 +341,13 @@ export class AccountingService {
     amount: string;
     note: string;
     adminUserId: string;
+    /** The same request makes one entry. */
+    requestId?: string;
   }) {
     if (!input.note?.trim()) {
       throw new BadRequestException('Admin note is required for adjustments');
     }
-    const id = randomUUID();
+    const id = input.requestId ?? randomUUID();
     const amount = new Prisma.Decimal(input.amount);
     if (amount.lessThanOrEqualTo(0)) {
       throw new BadRequestException('Amount must be positive');
@@ -401,6 +433,16 @@ export class AccountingService {
     });
     if (!original || original.userId !== input.customerId) {
       throw new NotFoundException('Original transaction not found');
+    }
+    if (original.reference.startsWith('PAYMENT:CUSTOMER:')) {
+      throw new BadRequestException(
+        'Tahsilat, Tahsilatlar ekranından geri alınır',
+      );
+    }
+    if (original.reference.startsWith('REVERSAL:')) {
+      throw new BadRequestException(
+        'Ters kayıt geri alınamaz; düzeltme kaydı girin',
+      );
     }
     const reverseType = this.isDebitType(original.type)
       ? AccountTransactionType.PAYMENT

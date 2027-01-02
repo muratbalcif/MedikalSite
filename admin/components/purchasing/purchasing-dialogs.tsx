@@ -188,7 +188,7 @@ export function SupplierDialog({
 }
 
 const AMOUNT_ERROR = "Tutarı 1250,50 biçiminde yazın (binlik ayırıcı olmadan)";
-const amountOf = (text: string) => {
+export const amountOf = (text: string) => {
   const amount = readAmount(text);
   if (amount === null || Number(amount) <= 0) throw new Error(AMOUNT_ERROR);
   return amount;

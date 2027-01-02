@@ -144,6 +144,8 @@ export class AdminCustomersService {
   ): Prisma.UserWhereInput {
     const where: Prisma.UserWhereInput = {
       adminUser: null,
+      // The till searches here too; archived customers are in the CRM list.
+      NOT: { profile: { archivedAt: { not: null } } },
     };
     if (filter === 'INDIVIDUAL') where.userType = UserType.INDIVIDUAL;
     if (filter === 'CORPORATE') where.userType = UserType.CORPORATE;

@@ -46,7 +46,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
       level: statusCode >= 500 ? 'error' : 'warn',
       requestId: request.requestId,
       method: request.method,
-      path: request.url,
+      path: request.url.split('?')[0],
       statusCode,
       code,
     };

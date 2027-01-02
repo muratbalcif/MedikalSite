@@ -48,7 +48,7 @@ test.describe("Admin RBAC", () => {
     await loginViaUi(page, email, password);
     await expect(page.getByRole("link", { name: "Ürünler", exact: true })).toBeVisible();
     await expect(
-      page.getByRole("link", { name: "Cari Hesap" }),
+      page.getByRole("link", { name: "Cari Hesap", exact: true }),
     ).toHaveCount(0);
     await page.goto("/accounting");
     await expect(page.getByText("Bu sayfa için yetkiniz yok.")).toBeVisible();
@@ -124,7 +124,7 @@ test.describe("Admin RBAC", () => {
     expect(accounting.status()).toBe(200);
 
     await loginViaUi(page, email, password);
-    await expect(page.getByRole("link", { name: "Cari Hesap" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Cari Hesap", exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Ürünler", exact: true })).toBeVisible();
   });
 });

@@ -90,6 +90,11 @@ class AdjustmentDto {
   @MinLength(2)
   @MaxLength(500)
   note!: string;
+
+  @ApiPropertyOptional({ description: 'The same request makes one entry' })
+  @IsOptional()
+  @IsUUID()
+  requestId?: string;
 }
 
 class ReversalDto {
