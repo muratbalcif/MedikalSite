@@ -63,7 +63,7 @@ describe('External product import (e2e)', () => {
   const ownProduct = () =>
     prisma.product.findUniqueOrThrow({
       where: { id: ownProductId },
-      include: { prices: true, inventory: true },
+      include: { prices: true, inventories: true },
     });
 
   beforeAll(async () => {
@@ -132,7 +132,7 @@ describe('External product import (e2e)', () => {
         vatRate: 10,
         ...webReady,
         prices: { create: { type: 'RETAIL', price: 99 } },
-        inventory: { create: { quantity: 7 } },
+        inventories: { create: { quantity: 7 } },
       },
     });
     ownProductId = own.id;
@@ -180,7 +180,7 @@ describe('External product import (e2e)', () => {
       where: { id: item.importedProductId! },
       include: {
         prices: true,
-        inventory: true,
+        inventories: true,
         images: true,
         brand: true,
         category: { include: { parent: true } },
@@ -191,7 +191,7 @@ describe('External product import (e2e)', () => {
       prices: [],
       images: [],
       description: null,
-      inventory: { quantity: 0 },
+      inventories: [{ quantity: 0 }],
       brand: { active: false },
       category: {
         active: false,
@@ -228,11 +228,11 @@ describe('External product import (e2e)', () => {
     );
     const product = await prisma.product.findUniqueOrThrow({
       where: { id: importedProductId! },
-      include: { prices: true, inventory: true },
+      include: { prices: true, inventories: true },
     });
     expect(product.active).toBe(true);
     expect(product.prices.map((p) => p.price.toFixed(2))).toEqual(['149.90']);
-    expect(product.inventory?.quantity).toBe(5);
+    expect(product.inventories[0]?.quantity).toBe(5);
     // Approval opens it for the POS; the web store needs its own publishing.
     expect(product).toMatchObject({ posEnabled: true, webEnabled: false });
     await http().get(`/api/v1/products/${product.slug}`).expect(404);

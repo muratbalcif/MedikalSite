@@ -54,6 +54,8 @@ describe('PosService accounting (Phase 2)', () => {
   const audit = { log: jest.fn() };
   const config = { get: jest.fn().mockReturnValue('Europe/Istanbul') };
 
+  const access = { posWarehouse: jest.fn().mockResolvedValue('w1') };
+
   const service = new PosService(
     prisma as never,
     inventory as never,
@@ -61,6 +63,7 @@ describe('PosService accounting (Phase 2)', () => {
     accounting as never,
     audit as never,
     config as never,
+    access as never,
   );
 
   const actor = {

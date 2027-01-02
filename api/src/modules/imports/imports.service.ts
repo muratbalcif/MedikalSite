@@ -20,7 +20,12 @@ import { EnvironmentVariables } from '../../config/env.validation';
 import { csvEscape } from '../../common/utils/security.util';
 import { slugifyTr } from '../../common/utils/slug.util';
 import { AuditService } from '../audit/audit.service';
-import { InventoryService } from '../inventory/inventory.service';
+import {
+  InventoryService,
+  WEB_STOCK,
+  defaultWarehouseId,
+  inLockOrder,
+} from '../inventory/inventory.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   attributeKey,
@@ -411,7 +416,7 @@ export class ImportsService {
           (
             await tx.product.findMany({
               where: { sku: { in: entries.map(({ row }) => row.sku) } },
-              include: { brand: true, category: true, inventory: true },
+              include: { brand: true, category: true, inventories: WEB_STOCK },
             })
           ).map((product) => [product.sku, product]),
         );
@@ -429,7 +434,13 @@ export class ImportsService {
           creates.map(({ row }) => row),
           adminUserId,
         );
-        for (const { row } of updates) {
+        const inOrder = inLockOrder(
+          updates.map(({ row }) => ({
+            row,
+            productId: existing.get(row.sku)!.id,
+          })),
+        );
+        for (const { row } of inOrder) {
           const product = existing.get(row.sku)!;
           if (!row.isUpdate) {
             throw new ConflictException(
@@ -513,8 +524,10 @@ export class ImportsService {
         };
       }),
     });
+    const warehouseId = await defaultWarehouseId(tx);
     const stocks = rows.map((row) => ({
       id: randomUUID(),
+      warehouseId,
       productId: ids.get(row.sku)!,
       quantity: row.stock ?? 0,
       minimumQuantity: row.minimumStock ?? 0,
@@ -574,7 +587,7 @@ export class ImportsService {
   private async updateProduct(
     tx: Prisma.TransactionClient,
     product: Prisma.ProductGetPayload<{
-      include: { brand: true; category: true; inventory: true };
+      include: { brand: true; category: true; inventories: true };
     }>,
     row: ValidatedProductRow,
     adminUserId: string,
@@ -608,12 +621,17 @@ export class ImportsService {
     }
 
     if (row.stock == null && row.minimumStock == null) return;
-    if (!product.inventory) {
-      await tx.inventory.create({ data: { productId: product.id } });
+    const warehouseId = await defaultWarehouseId(tx);
+    if (!product.inventories.length) {
+      await tx.inventory.create({
+        data: { productId: product.id, warehouseId },
+      });
     }
-    await tx.$queryRaw`SELECT id FROM inventories WHERE "productId" = ${product.id}::uuid FOR UPDATE`;
+    await tx.$queryRaw`SELECT id FROM inventories WHERE "productId" = ${product.id}::uuid AND "warehouseId" = ${warehouseId}::uuid FOR UPDATE`;
     const inventory = await tx.inventory.findUniqueOrThrow({
-      where: { productId: product.id },
+      where: {
+        productId_warehouseId: { productId: product.id, warehouseId },
+      },
     });
     const quantity = row.stock ?? inventory.quantity;
     if (quantity < inventory.reservedQuantity) {
@@ -861,7 +879,7 @@ export class ImportsService {
       const product = sku
         ? await this.prisma.product.findUnique({
             where: { sku },
-            include: { inventory: true },
+            include: { inventories: WEB_STOCK },
           })
         : null;
       if (sku && !product) errors.push('Ürün bulunamadı');
@@ -875,9 +893,9 @@ export class ImportsService {
       const operation =
         op === 'SET' || op === 'INCREASE' || op === 'DECREASE' ? op : null;
       if (!operation) errors.push('İşlem geçersiz (Eşitle / Artır / Azalt)');
-      if (operation === 'DECREASE' && product?.inventory && quantity != null) {
-        const available =
-          product.inventory.quantity - product.inventory.reservedQuantity;
+      const inventory = product?.inventories[0];
+      if (operation === 'DECREASE' && inventory && quantity != null) {
+        const available = inventory.quantity - inventory.reservedQuantity;
         if (quantity > available) {
           errors.push('Azaltma mevcut stoktan fazla');
         }

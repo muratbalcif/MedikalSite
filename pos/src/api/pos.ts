@@ -1,4 +1,5 @@
 import { posRequest } from "./http";
+import { usePosStore } from "../store/pos-store";
 import type {
   CreatePosReturnRequest,
   CreatePosSaleRequest,
@@ -10,6 +11,13 @@ import type {
   PosSale,
   PosSaleListItem,
 } from "../types/api";
+
+/** Stock numbers are those of the warehouse this register sells from. */
+function withWarehouse(params: URLSearchParams): URLSearchParams {
+  const { warehouseId } = usePosStore.getState();
+  if (warehouseId) params.set("warehouseId", warehouseId);
+  return params;
+}
 
 export function listRegisters(): Promise<PosRegister[]> {
   return posRequest<PosRegister[]>("/pos/registers");
@@ -24,7 +32,7 @@ export function lookupProducts(
   if (q) params.set("q", q);
   if (customerId) params.set("customerId", customerId);
   if (categoryId) params.set("categoryId", categoryId);
-  return posRequest<PosProductLookup[]>(`/pos/products/lookup?${params}`);
+  return posRequest<PosProductLookup[]>(`/pos/products/lookup?${withWarehouse(params)}`);
 }
 
 /** Current price and stock; products that can no longer be sold are missing. */
@@ -36,7 +44,7 @@ export async function getProducts(
   for (let i = 0; i < ids.length; i += 100) {
     const params = new URLSearchParams({ ids: ids.slice(i, i + 100).join(",") });
     if (customerId) params.set("customerId", customerId);
-    pages.push(posRequest<PosProductLookup[]>(`/pos/products?${params}`));
+    pages.push(posRequest<PosProductLookup[]>(`/pos/products?${withWarehouse(params)}`));
   }
   return (await Promise.all(pages)).flat();
 }
@@ -45,7 +53,7 @@ export function getRecentProducts(
   registerId: string,
 ): Promise<PosProductLookup[]> {
   return posRequest<PosProductLookup[]>(
-    `/pos/products/recent?registerId=${registerId}`,
+    `/pos/products/recent?${withWarehouse(new URLSearchParams({ registerId }))}`,
   );
 }
 
@@ -60,8 +68,11 @@ export function listSales(
 }
 
 export function fetchCatalogPage(cursor?: string): Promise<PosCatalogPage> {
+  const query = String(
+    withWarehouse(new URLSearchParams(cursor ? { cursor } : {})),
+  );
   return posRequest<PosCatalogPage>(
-    `/pos/products/catalog${cursor ? `?cursor=${cursor}` : ""}`,
+    `/pos/products/catalog${query && `?${query}`}`,
   );
 }
 

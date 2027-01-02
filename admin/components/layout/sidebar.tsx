@@ -5,13 +5,16 @@ import { usePathname } from "next/navigation";
 import { Fragment } from "react";
 import clsx from "clsx";
 import { usePermissions } from "@/hooks/use-permissions";
-import { NAV_ITEMS } from "@/lib/nav";
+import { findNavItem, NAV_ITEMS } from "@/lib/nav";
+import { isOnlyCashier } from "@/lib/permissions";
 
 export function Sidebar() {
   const pathname = usePathname();
-  const { can } = usePermissions();
+  const { can, roles } = usePermissions();
+  const current = findNavItem(pathname);
 
   const items = NAV_ITEMS.filter((item) => {
+    if (item.notForCashier && isOnlyCashier(roles)) return false;
     if (!item.permission) return true;
     return can(item.permission);
   });
@@ -29,10 +32,7 @@ export function Sidebar() {
       <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-4">
         {items.map((item, index) => {
           const previous = items[index - 1]?.group;
-          const active =
-            item.href === "/pos"
-              ? pathname === "/pos"
-              : pathname === item.href || pathname.startsWith(`${item.href}/`);
+          const active = item === current;
           return (
             <Fragment key={item.href}>
               {item.group && item.group !== previous ? (

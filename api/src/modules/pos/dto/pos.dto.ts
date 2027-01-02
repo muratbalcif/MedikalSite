@@ -66,6 +66,14 @@ export class CreatePosPaymentDto {
 }
 
 export class CreatePosSaleDto {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Warehouse to sell from. Default: the one of the register',
+  })
+  @IsOptional()
+  @IsUUID()
+  warehouseId?: string;
+
   @ApiProperty({ format: 'uuid', description: 'Active POS register id' })
   @IsUUID()
   registerId!: string;
@@ -127,6 +135,14 @@ export class CreatePosSaleDto {
 
 export class PosProductLookupQueryDto {
   @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Warehouse whose stock is shown. Default: main warehouse',
+  })
+  @IsOptional()
+  @IsUUID()
+  warehouseId?: string;
+
+  @ApiPropertyOptional({
     description:
       'Barcode, SKU, or product name (exact barcode preferred). Optional with categoryId.',
     example: '8691234567890',
@@ -148,6 +164,14 @@ export class PosProductLookupQueryDto {
 }
 
 export class PosProductsByIdQueryDto {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Warehouse whose stock is shown. Default: main warehouse',
+  })
+  @IsOptional()
+  @IsUUID()
+  warehouseId?: string;
+
   @ApiProperty({ type: [String], format: 'uuid', maxItems: 100 })
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.split(',') : value,
@@ -165,6 +189,14 @@ export class PosProductsByIdQueryDto {
 }
 
 export class PosRecentProductsQueryDto {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Warehouse whose stock is shown. Default: main warehouse',
+  })
+  @IsOptional()
+  @IsUUID()
+  warehouseId?: string;
+
   @ApiProperty({ format: 'uuid' })
   @IsUUID()
   registerId!: string;
@@ -176,6 +208,14 @@ export class PosRecentProductsQueryDto {
 }
 
 export class PosCatalogQueryDto {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Warehouse whose stock is shown. Default: main warehouse',
+  })
+  @IsOptional()
+  @IsUUID()
+  warehouseId?: string;
+
   @ApiPropertyOptional({ description: 'nextCursor of the previous page' })
   @IsOptional()
   @IsUUID()
@@ -204,7 +244,21 @@ export class PosPersonDto {
   email!: string;
 }
 
+export class PosWarehouseDto {
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty()
+  name!: string;
+}
+
 export class PosRegisterDto {
+  @ApiPropertyOptional({
+    type: [PosWarehouseDto],
+    description: 'Warehouses this user may sell from; the first is the default',
+  })
+  warehouses?: PosWarehouseDto[];
+
   @ApiProperty()
   id!: string;
 

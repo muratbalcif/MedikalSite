@@ -34,20 +34,27 @@ import {
   StockQuantityDto,
 } from './dto/inventory.dto';
 import { InventoryService } from './inventory.service';
+import { StockAccessService } from './stock-access.service';
 
 @ApiTags('admin-inventory')
 @ApiBearerAuth('access-token')
 @UseGuards(JwtAccessGuard, PermissionsGuard)
+/** The default warehouse only; `admin/stock` covers all warehouses. */
 @Controller('admin/inventory')
 export class AdminInventoryController {
-  constructor(private readonly inventoryService: InventoryService) {}
+  constructor(
+    private readonly inventoryService: InventoryService,
+    private readonly access: StockAccessService,
+  ) {}
 
   @Get()
   @Permissions('stock.read')
   @ApiOperation({ summary: 'List inventory records' })
-  findAll(
+  async findAll(
     @Query() query: PaginationQueryDto,
+    @Req() request: Request & { user: AuthenticatedUser },
   ): Promise<PaginatedResponseDto<InventoryResponseDto>> {
+    await this.access.assertDefault(request.user);
     return this.inventoryService.findAll(query);
   }
 
@@ -55,25 +62,32 @@ export class AdminInventoryController {
   @Permissions('stock.read')
   @ApiOperation({ summary: 'List products at or below minimum stock' })
   @ApiOkResponse({ type: [CriticalInventoryItemDto] })
-  findCritical(): Promise<CriticalInventoryItemDto[]> {
+  async findCritical(
+    @Req() request: Request & { user: AuthenticatedUser },
+  ): Promise<CriticalInventoryItemDto[]> {
+    await this.access.assertDefault(request.user);
     return this.inventoryService.findCritical();
   }
 
   @Get(':productId')
   @Permissions('stock.read')
   @ApiOkResponse({ type: InventoryResponseDto })
-  findOne(
+  async findOne(
     @Param('productId', ParseUUIDPipe) productId: string,
+    @Req() request: Request & { user: AuthenticatedUser },
   ): Promise<InventoryResponseDto> {
+    await this.access.assertDefault(request.user);
     return this.inventoryService.getInventory(productId);
   }
 
   @Get(':productId/transactions')
   @Permissions('stock.read')
-  findTransactions(
+  async findTransactions(
     @Param('productId', ParseUUIDPipe) productId: string,
     @Query() query: PaginationQueryDto,
+    @Req() request: Request & { user: AuthenticatedUser },
   ): Promise<PaginatedResponseDto<InventoryTransactionResponseDto>> {
+    await this.access.assertDefault(request.user);
     return this.inventoryService.getTransactions(productId, query);
   }
 
@@ -81,20 +95,22 @@ export class AdminInventoryController {
   @Permissions('stock.update')
   @ApiOperation({ summary: 'Same stock change for many products' })
   @ApiOkResponse({ type: BulkStockResultDto })
-  bulk(
+  async bulk(
     @Body() dto: BulkStockDto,
     @Req() request: Request & { user: AuthenticatedUser },
   ): Promise<BulkStockResultDto> {
+    await this.access.assertDefault(request.user);
     return this.inventoryService.bulkUpdate(dto, request.user.id);
   }
 
   @Post(':productId/increase')
   @Permissions('stock.update')
-  increase(
+  async increase(
     @Param('productId', ParseUUIDPipe) productId: string,
     @Body() dto: StockQuantityDto,
     @Req() request: Request & { user: AuthenticatedUser },
   ): Promise<InventoryResponseDto> {
+    await this.access.assertDefault(request.user);
     return this.inventoryService.increaseStock(productId, dto.quantity, {
       note: dto.note,
       createdBy: request.user.id,
@@ -103,11 +119,12 @@ export class AdminInventoryController {
 
   @Post(':productId/decrease')
   @Permissions('stock.update')
-  decrease(
+  async decrease(
     @Param('productId', ParseUUIDPipe) productId: string,
     @Body() dto: StockQuantityDto,
     @Req() request: Request & { user: AuthenticatedUser },
   ): Promise<InventoryResponseDto> {
+    await this.access.assertDefault(request.user);
     return this.inventoryService.decreaseStock(productId, dto.quantity, {
       note: dto.note,
       createdBy: request.user.id,
@@ -116,11 +133,12 @@ export class AdminInventoryController {
 
   @Post(':productId/adjust')
   @Permissions('stock.update')
-  adjust(
+  async adjust(
     @Param('productId', ParseUUIDPipe) productId: string,
     @Body() dto: AdjustStockDto,
     @Req() request: Request & { user: AuthenticatedUser },
   ): Promise<InventoryResponseDto> {
+    await this.access.assertDefault(request.user);
     return this.inventoryService.adjustStock(productId, dto.quantity, {
       note: dto.note,
       createdBy: request.user.id,

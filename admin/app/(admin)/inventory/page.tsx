@@ -1,121 +1,87 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ModulePage } from "@/components/auth/module-page";
-import { DataPageShell } from "@/components/ui/data-page-shell";
-import { inventoryService } from "@/services/admin-api.service";
+import { MovementTable } from "@/components/stock/movement-table";
+import {
+  formatMoney,
+  Notice,
+  QueryState,
+  StockPage,
+  WarehouseSelect,
+} from "@/components/stock/stock-ui";
+import { StatCard } from "@/components/ui/stat-card";
+import { stockService } from "@/services/stock.service";
 
-export default function InventoryPage() {
-  const critical = useQuery({
-    queryKey: ["admin-inventory-critical"],
-    queryFn: () => inventoryService.critical(),
+const linkClass =
+  "inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-white px-4 text-sm font-medium hover:bg-slate-50";
+
+export default function StockOverviewPage() {
+  const [warehouseId, setWarehouseId] = useState("");
+  const overview = useQuery({
+    queryKey: ["stock", "overview", warehouseId],
+    queryFn: () => stockService.overview(warehouseId),
   });
-
+  const recent = useQuery({
+    queryKey: ["stock", "movements", "recent", warehouseId],
+    queryFn: () => stockService.movements({ page: 1, warehouseId }),
+  });
+  const data = overview.data;
   return (
-    <ModulePage permission="stock.read">
-      <div className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="font-[family-name:var(--font-display)] text-2xl font-semibold">
-              Stok Durumu
-            </h2>
-            <p className="text-sm text-slate-500">
-              Available = quantity − reservedQuantity (backend)
-            </p>
-          </div>
-          <Link
-            href="/imports/stock"
-            className="rounded-md border px-3 py-2 text-sm"
-          >
-            Toplu Stok Güncelleme
+    <StockPage
+      title="Stok Genel Bakış"
+      permission="stock.read"
+      actions={
+        <>
+          <Link href="/inventory/in" className={linkClass}>
+            Stok giriş
           </Link>
-        </div>
-
-        {critical.data && critical.data.length > 0 && (
-          <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
-            <h3 className="font-semibold text-amber-900">Kritik Stoklar</h3>
-            <ul className="mt-2 space-y-1 text-sm text-amber-900">
-              {critical.data.slice(0, 10).map((item) => (
-                <li key={item.productId}>
-                  <Link
-                    href={`/products/${item.productId}?tab=inventory`}
-                    className="underline"
-                  >
-                    {item.sku}
-                  </Link>{" "}
-                  — available {item.availableQuantity} / min{" "}
-                  {item.minimumQuantity}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        <DataPageShell
-          title="Tüm stok kayıtları"
-          permission="stock.read"
-          queryKey={["admin-inventory"]}
-          queryFn={() => inventoryService.list(1, 50)}
-          emptyMessage="Stok kaydı bulunamadı."
-        >
-          {(data) => (
-            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-              <table className="min-w-full text-left text-sm">
-                <thead className="bg-slate-50 text-slate-600">
-                  <tr>
-                    <th className="px-4 py-3 font-medium">Ürün</th>
-                    <th className="px-4 py-3 font-medium">SKU</th>
-                    <th className="px-4 py-3 font-medium">Miktar</th>
-                    <th className="px-4 py-3 font-medium">Rezerve</th>
-                    <th className="px-4 py-3 font-medium">Kullanılabilir</th>
-                    <th className="px-4 py-3 font-medium">Min</th>
-                    <th className="px-4 py-3 font-medium">Durum</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.items.map((row) => {
-                    const available = row.availableQuantity;
-                    const min = row.minimumQuantity ?? 0;
-                    const criticalRow = available <= min;
-                    return (
-                      <tr key={row.id} className="border-t border-slate-100">
-                        <td className="px-4 py-3">
-                          <Link
-                            href={`/products/${row.productId}?tab=inventory`}
-                            className="text-[#1b6b8f] underline"
-                          >
-                            {row.product?.name ?? row.productId.slice(0, 8)}
-                          </Link>
-                        </td>
-                        <td className="px-4 py-3 font-mono text-xs">
-                          {row.product?.sku ?? "—"}
-                        </td>
-                        <td className="px-4 py-3">{row.quantity}</td>
-                        <td className="px-4 py-3">{row.reservedQuantity}</td>
-                        <td className="px-4 py-3">{available}</td>
-                        <td className="px-4 py-3">{min}</td>
-                        <td className="px-4 py-3">
-                          {criticalRow ? (
-                            <span className="text-amber-700">Kritik</span>
-                          ) : available > 0 ? (
-                            <span className="text-emerald-700">OK</span>
-                          ) : (
-                            <span className="text-slate-500">Yok</span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-              <div className="border-t border-slate-100 px-4 py-2 text-xs text-slate-500">
-                Toplam: {data.meta.total}
-              </div>
-            </div>
-          )}
-        </DataPageShell>
+          <Link href="/inventory/out" className={linkClass}>
+            Stok çıkış
+          </Link>
+          <Link href="/imports/stock" className={linkClass}>
+            Toplu stok güncelleme
+          </Link>
+        </>
+      }
+    >
+      <div className="max-w-xs">
+        <WarehouseSelect all value={warehouseId} onChange={setWarehouseId} />
       </div>
-    </ModulePage>
+      <QueryState query={overview} empty={!data}>
+        {data ? (
+          <>
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              <StatCard label="Stokta olan ürün" value={data.stockedProducts} />
+              <Link href="/inventory/critical">
+                <StatCard label="Kritik stok" value={data.criticalProducts} />
+              </Link>
+              <Link href="/inventory/critical?state=out">
+                <StatCard label="Stoğu biten" value={data.outOfStockProducts} />
+              </Link>
+              <StatCard
+                label="Stok değeri (maliyet)"
+                value={formatMoney(data.value.costValue)}
+                hint={`Satış fiyatıyla ${formatMoney(data.value.retailValue)}`}
+              />
+              <StatCard label="Bugün giren (adet)" value={data.todayIn} />
+              <StatCard label="Bugün çıkan (adet)" value={data.todayOut} />
+            </div>
+            {data.value.withoutCost > 0 ? (
+              <Notice tone="warning">
+                {data.value.withoutCost} stok kaydının maliyeti bilinmiyor ve
+                maliyet değerine katılmadı. Stok girişinde birim maliyet
+                yazıldıkça tamamlanır.
+              </Notice>
+            ) : null}
+          </>
+        ) : null}
+      </QueryState>
+      <h2 className="text-lg font-semibold">Son hareketler</h2>
+      <QueryState query={recent} empty={!recent.data?.items.length}>
+        <MovementTable rows={recent.data?.items.slice(0, 10) ?? []} />
+      </QueryState>
+    </StockPage>
   );
 }

@@ -132,18 +132,9 @@ export class OrdersService {
 
           const stocks = new Map<string, number>();
           for (const productId of productIds) {
-            await tx.$queryRaw`
-              SELECT id
-              FROM inventories
-              WHERE "productId" = ${productId}::uuid
-              FOR UPDATE
-            `;
-            const inventory = await tx.inventory.findUnique({
-              where: { productId },
-            });
             stocks.set(
               productId,
-              inventory ? inventory.quantity - inventory.reservedQuantity : 0,
+              await this.inventoryService.lockAvailable(tx, productId),
             );
           }
 

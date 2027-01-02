@@ -8,12 +8,14 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
+  AdminRoleCode,
   DevicePlatform,
   NotificationEntityType,
   NotificationType,
   OrderStatus,
   OutboxStatus,
   Prisma,
+  UserStatus,
 } from '@prisma/client';
 import {
   PaginatedResponseDto,
@@ -603,6 +605,90 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /**
+   * Tells the people who keep this warehouse, at most once a day per product.
+   * Written in the stock transaction, sent later by the outbox worker.
+   */
+  async enqueueCriticalStock(
+    tx: Prisma.TransactionClient,
+    input: { productId: string; warehouseId: string; available: number },
+  ): Promise<void> {
+    const [product, warehouse] = await Promise.all([
+      tx.product.findUnique({
+        where: { id: input.productId },
+        select: { name: true },
+      }),
+      tx.warehouse.findUnique({
+        where: { id: input.warehouseId },
+        select: { name: true, isDefault: true },
+      }),
+    ]);
+    if (!product || !warehouse) return;
+    const all: Prisma.UserWhereInput = {
+      adminUser: {
+        roles: {
+          some: {
+            role: {
+              OR: [
+                { code: AdminRoleCode.SUPER_ADMIN },
+                {
+                  permissions: {
+                    some: { permission: { code: 'warehouse.manage' } },
+                  },
+                },
+              ],
+            },
+          },
+        },
+      },
+    };
+    const keepers = await tx.user.findMany({
+      where: {
+        status: UserStatus.ACTIVE,
+        OR: [
+          all,
+          {
+            adminUser: {
+              roles: {
+                some: {
+                  role: {
+                    permissions: {
+                      some: { permission: { code: 'stock.update' } },
+                    },
+                  },
+                },
+              },
+            },
+            OR: [
+              { warehouses: { some: { warehouseId: input.warehouseId } } },
+              ...(warehouse.isDefault ? [{ warehouses: { none: {} } }] : []),
+            ],
+          },
+        ],
+      },
+      select: { id: true },
+    });
+    const day = new Date().toISOString().slice(0, 10);
+    const type = NotificationType.STOCK_CRITICAL;
+    await tx.notificationOutbox.createMany({
+      data: keepers.map(({ id: userId }) => ({
+        type,
+        aggregateType: 'PRODUCT',
+        aggregateId: input.productId,
+        eventKey: `${type}:${input.warehouseId}:${input.productId}:${userId}:${day}`,
+        payload: {
+          userId,
+          title: input.available > 0 ? 'Kritik stok' : 'Stok bitti',
+          body: `${product.name} · ${warehouse.name}: ${input.available} adet kaldı`,
+          entityType: NotificationEntityType.PRODUCT,
+          entityId: input.productId,
+          productId: input.productId,
+        },
+      })),
+      skipDuplicates: true,
+    });
+  }
+
   private async enqueueOutbox(input: {
     type: string;
     aggregateType: string;
@@ -838,7 +924,8 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     }
     if (
       type === NotificationType.PRODUCT_BACK_IN_STOCK ||
-      type === NotificationType.STOCK_AVAILABLE
+      type === NotificationType.STOCK_AVAILABLE ||
+      type === NotificationType.STOCK_CRITICAL
     ) {
       return prefs.stockAlerts;
     }

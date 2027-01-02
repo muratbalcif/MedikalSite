@@ -24,3 +24,8 @@ export function isAdminUser(user: {
   if (!user) return false;
   return (user.roles?.length ?? 0) > 0 || (user.permissions?.length ?? 0) > 0;
 }
+
+/** Has stock.read for the sale screen; the API refuses the stock screens. */
+export function isOnlyCashier(roles: string[] | undefined): boolean {
+  return !!roles?.length && roles.every((role) => role === "POS_CASHIER");
+}

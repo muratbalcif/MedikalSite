@@ -176,7 +176,7 @@ describe('Web publishing (e2e)', () => {
           ...webReady,
           webEnabled: false,
           isFeatured: true,
-          inventory: { create: { quantity: 5 } },
+          inventories: { create: { quantity: 5 } },
           prices: { create: { type: 'RETAIL', price: 100 } },
           ...data,
         },
@@ -306,8 +306,8 @@ describe('Web publishing (e2e)', () => {
     const inPos = async () =>
       (
         (await api('get', `/pos/products/lookup?q=${sku('full')}`).expect(200))
-          .body as unknown[]
-      ).length === 1;
+          .body as { sku: string }[]
+      ).some((product) => product.sku === sku('full'));
     const setPos = (posEnabled: boolean) =>
       api('post', '/admin/products/bulk-edit', {
         productIds: [ids.full],

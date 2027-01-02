@@ -83,6 +83,7 @@ export class PosAdminService {
           name,
           code,
           isActive: dto.isActive ?? true,
+          warehouseId: await this.activeWarehouse(dto.warehouseId),
         },
       });
       await this.audit.log({
@@ -114,7 +115,10 @@ export class PosAdminService {
     });
     if (!existing) throw new NotFoundException('Kasa bulunamadı');
 
-    const data: Prisma.PosRegisterUpdateInput = {};
+    const data: Prisma.PosRegisterUncheckedUpdateInput = {};
+    if (dto.warehouseId !== undefined) {
+      data.warehouseId = await this.activeWarehouse(dto.warehouseId);
+    }
     if (dto.name !== undefined) data.name = dto.name.trim();
     if (dto.code !== undefined) data.code = dto.code.trim().toUpperCase();
     if (dto.isActive !== undefined) data.isActive = dto.isActive;
@@ -131,6 +135,7 @@ export class PosAdminService {
         entityId: id,
         metadata: {
           code: updated.code,
+          warehouseId: updated.warehouseId,
           isActive: updated.isActive,
         },
       });
@@ -342,8 +347,20 @@ export class PosAdminService {
     return new Date(start.getTime() + 24 * 60 * 60 * 1000);
   }
 
+  private async activeWarehouse(
+    id: string | null | undefined,
+  ): Promise<string | null> {
+    if (!id) return null;
+    const warehouse = await this.prisma.warehouse.findFirst({
+      where: { id, isActive: true },
+    });
+    if (!warehouse) throw new BadRequestException('Depo bulunamadı veya pasif');
+    return id;
+  }
+
   private toAdminRegister(r: {
     id: string;
+    warehouseId: string | null;
     name: string;
     code: string;
     isActive: boolean;
@@ -354,6 +371,7 @@ export class PosAdminService {
   }): AdminPosRegisterDto {
     return {
       id: r.id,
+      warehouseId: r.warehouseId,
       name: r.name,
       code: r.code,
       isActive: r.isActive,

@@ -33,6 +33,7 @@ import {
   PosRegisterDto,
   PosSaleResponseDto,
 } from './dto/pos.dto';
+import { StockAccessService } from '../inventory/stock-access.service';
 import { CreatePosReturnDto, PosReturnResponseDto } from './dto/pos-phase5.dto';
 import { PosReturnService } from './pos-return.service';
 import { PosService } from './pos.service';
@@ -45,14 +46,17 @@ export class PosController {
   constructor(
     private readonly posService: PosService,
     private readonly posReturns: PosReturnService,
+    private readonly access: StockAccessService,
   ) {}
 
   @Get('registers')
   @Permissions('pos.read')
   @ApiOperation({ summary: 'Aktif POS kasaları' })
   @ApiOkResponse({ type: [PosRegisterDto] })
-  listRegisters(): Promise<PosRegisterDto[]> {
-    return this.posService.listRegisters();
+  listRegisters(
+    @Req() request: Request & { user: AuthenticatedUser },
+  ): Promise<PosRegisterDto[]> {
+    return this.posService.listRegisters(request.user);
   }
 
   @Get('products/lookup')
@@ -61,13 +65,16 @@ export class PosController {
     summary: 'Barkod / SKU / ürün adı ile ürün ara (fiyat backend’den)',
   })
   @ApiOkResponse({ type: [PosProductLookupDto] })
-  lookup(
+  async lookup(
+    @Req() request: Request & { user: AuthenticatedUser },
     @Query() query: PosProductLookupQueryDto,
   ): Promise<PosProductLookupDto[]> {
+    await this.access.assertPosRead(request.user, query.warehouseId);
     return this.posService.lookupProduct(
       query.q,
       query.customerId,
       query.categoryId,
+      query.warehouseId,
     );
   }
 
@@ -75,7 +82,11 @@ export class PosController {
   @Permissions('pos.sell')
   @ApiOperation({ summary: 'Çevrimdışı ürün listesi için tüm POS ürünleri' })
   @ApiOkResponse({ type: PosCatalogPageDto })
-  catalog(@Query() query: PosCatalogQueryDto): Promise<PosCatalogPageDto> {
+  async catalog(
+    @Req() request: Request & { user: AuthenticatedUser },
+    @Query() query: PosCatalogQueryDto,
+  ): Promise<PosCatalogPageDto> {
+    await this.access.assertPosRead(request.user, query.warehouseId);
     return this.posService.catalog(query);
   }
 
@@ -83,20 +94,32 @@ export class PosController {
   @Permissions('pos.sell')
   @ApiOperation({ summary: 'Sepetteki ürünlerin güncel fiyat ve stoğu' })
   @ApiOkResponse({ type: [PosProductLookupDto] })
-  productsById(
+  async productsById(
+    @Req() request: Request & { user: AuthenticatedUser },
     @Query() query: PosProductsByIdQueryDto,
   ): Promise<PosProductLookupDto[]> {
-    return this.posService.productsById(query.ids, query.customerId);
+    await this.access.assertPosRead(request.user, query.warehouseId);
+    return this.posService.productsById(
+      query.ids,
+      query.customerId,
+      query.warehouseId,
+    );
   }
 
   @Get('products/recent')
   @Permissions('pos.sell')
   @ApiOperation({ summary: 'Bu kasada son satılan ürünler' })
   @ApiOkResponse({ type: [PosProductLookupDto] })
-  recent(
+  async recent(
+    @Req() request: Request & { user: AuthenticatedUser },
     @Query() query: PosRecentProductsQueryDto,
   ): Promise<PosProductLookupDto[]> {
-    return this.posService.recentProducts(query.registerId, query.customerId);
+    await this.access.assertPosRead(request.user, query.warehouseId);
+    return this.posService.recentProducts(
+      query.registerId,
+      query.customerId,
+      query.warehouseId,
+    );
   }
 
   @Get('sales/by-number/:saleNumber')

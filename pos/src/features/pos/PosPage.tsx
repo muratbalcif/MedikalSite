@@ -73,6 +73,8 @@ export function PosPage({
 
   const registerId = usePosStore((s) => s.registerId);
   const registerLabel = usePosStore((s) => s.registerLabel);
+  const warehouses = usePosStore((s) => s.warehouses);
+  const warehouseId = usePosStore((s) => s.warehouseId);
   const cart = usePosStore((s) => s.cart);
   const cartDiscount = usePosStore((s) => s.cartDiscount);
   const customer = usePosStore((s) => s.customer);
@@ -158,6 +160,33 @@ export function PosPage({
     }
   }, [customerId]);
 
+  const changeWarehouse = useCallback(
+    (id: string | null) => {
+      usePosStore.setState({ warehouseId: id });
+      // The saved list of that warehouse first, then a fresh one.
+      const { load, sync } = useCatalogStore.getState();
+      void load().then(sync);
+      void queryClient.invalidateQueries({ queryKey: ["pos-lookup"] });
+      void queryClient.invalidateQueries({ queryKey: ["pos-recent"] });
+    },
+    [queryClient],
+  );
+
+  /** Warns and reads the stock again, in case goods have come in since. */
+  const stockIsShort = useCallback(() => {
+    const short = usePosStore
+      .getState()
+      .cart.filter((line) => line.quantity > line.availableStock);
+    if (short.length === 0) return false;
+    setToast(
+      `Stok yetersiz, satış yapılamaz: ${short
+        .map((line) => `${line.name} (${line.availableStock} adet var)`)
+        .join(", ")}`,
+    );
+    void refreshCart();
+    return true;
+  }, [refreshCart]);
+
   // A customer has their own prices, and a sync may have brought new ones.
   useEffect(() => {
     if (ready) void refreshCart();
@@ -218,8 +247,8 @@ export function PosPage({
 
   const openPayment = useCallback(() => {
     if (cart.length === 0) setToast("Sepet boş");
-    else setDialog({ type: "payment" });
-  }, [cart.length]);
+    else if (!stockIsShort()) setDialog({ type: "payment" });
+  }, [cart.length, stockIsShort]);
 
   const openReturn = useCallback(
     (saleNumber?: string) => {
@@ -301,6 +330,7 @@ export function PosPage({
       setToast("Sepet boş");
       return;
     }
+    if (stockIsShort()) return;
     if (payments.some((p) => p.method === "ON_ACCOUNT") && !customer) {
       setToast("Veresiye için müşteri seçimi zorunlu");
       return;
@@ -310,6 +340,7 @@ export function PosPage({
       uncertain: false,
       body: {
         registerId,
+        ...(warehouseId ? { warehouseId } : {}),
         customerId: customer?.id ?? null,
         items: cart.map((c, index) => ({
           productId: c.productId,
@@ -430,6 +461,26 @@ export function PosPage({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {warehouses.length > 1 ? (
+            <label className="flex items-center gap-2 text-sm">
+              Depo
+              <select
+                className="min-h-11 rounded-lg bg-white px-2 font-medium text-slate-900"
+                value={warehouseId ?? ""}
+                disabled={submitting || attempt !== null}
+                onChange={(e) => {
+                  changeWarehouse(e.target.value);
+                  focusBarcode();
+                }}
+              >
+                {warehouses.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
           <CatalogStatus />
           {onOpenLabels ? (
             <button type="button" className={headerButton} onClick={onOpenLabels}>

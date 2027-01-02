@@ -13,7 +13,11 @@ import {
 import { AuditService } from '../audit/audit.service';
 import { uniqueSlug } from '../../common/utils/slug.util';
 import { categoryTreeWhere } from '../categories/category-tree.util';
-import { InventoryService } from '../inventory/inventory.service';
+import {
+  InventoryService,
+  WEB_STOCK,
+  defaultWarehouseId,
+} from '../inventory/inventory.service';
 import { PriceService } from '../pricing/pricing.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { R2StorageService } from '../storage/r2-storage.service';
@@ -63,7 +67,7 @@ const productListInclude = {
   images: {
     orderBy: [{ sortOrder: 'asc' as const }, { createdAt: 'asc' as const }],
   },
-  inventory: true,
+  inventories: WEB_STOCK,
 } satisfies Prisma.ProductInclude;
 
 const productDetailInclude = {
@@ -203,7 +207,9 @@ export class ProductsService {
       images: product.images.map((image) => this.toImageResponse(image)),
       price,
       compareAtPrice: extras?.compareAtPrice ?? null,
-      stock: this.inventoryService.toPublicStock(product.inventory),
+      stock: this.inventoryService.toPublicStock(
+        product.inventories[0] ?? null,
+      ),
       onCampaign: price?.type === 'CAMPAIGN',
       isNew: Date.now() - product.createdAt.getTime() < NEW_PRODUCT_WINDOW_MS,
     };
@@ -669,6 +675,7 @@ export class ProductsService {
       await tx.inventory.create({
         data: {
           productId: created.id,
+          warehouseId: await defaultWarehouseId(tx),
           quantity: 0,
           reservedQuantity: 0,
           minimumQuantity: 0,
@@ -1297,10 +1304,8 @@ export class ProductsService {
     }
 
     if (query.inStock) {
-      where.inventory = {
-        is: {
-          quantity: { gt: 0 },
-        },
+      where.inventories = {
+        some: { ...WEB_STOCK.where, quantity: { gt: 0 } },
       };
     }
 

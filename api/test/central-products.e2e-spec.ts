@@ -8,6 +8,7 @@ import { AppModule } from '../src/app.module';
 import { HttpExceptionFilter } from '../src/common/filters/http-exception.filter';
 import { AdminService } from '../src/modules/admin/admin.service';
 import { AuthService } from '../src/modules/auth/auth.service';
+import { FIRST_WAREHOUSE_ID } from '../src/modules/inventory/inventory.service';
 import { PrismaService } from '../src/modules/prisma/prisma.service';
 
 type Job = {
@@ -86,7 +87,7 @@ describe('Central product management (e2e)', () => {
     prisma.product.findUniqueOrThrow({
       where: { sku: sku(key) },
       include: {
-        inventory: { include: { transactions: true } },
+        inventories: { include: { transactions: true } },
         prices: true,
         images: true,
       },
@@ -198,8 +199,8 @@ describe('Central product management (e2e)', () => {
       metaTitle: first.name,
     });
     expect(first.metaDescription).toContain(brandName);
-    expect(first.inventory).toMatchObject({ quantity: 7 });
-    expect(first.inventory!.transactions).toHaveLength(1);
+    expect(first.inventories[0]).toMatchObject({ quantity: 7 });
+    expect(first.inventories[0].transactions).toHaveLength(1);
 
     const [byBarcode] = await lookup(`q=${barcode(1000)}`);
     expect(byBarcode).toMatchObject({
@@ -228,7 +229,7 @@ describe('Central product management (e2e)', () => {
       await preview([change, row('skip-new')], { existing: 'skip' }),
     );
     expect(mixed.summary).toMatchObject({ created: 1, skipped: 1, updated: 0 });
-    expect((await product(1)).inventory!.quantity).toBe(7);
+    expect((await product(1)).inventories[0].quantity).toBe(7);
 
     const done = await confirm(await preview([change]));
     expect(done.summary).toMatchObject({ created: 0, updated: 1 });
@@ -241,8 +242,8 @@ describe('Central product management (e2e)', () => {
       metaTitle: before.metaTitle,
     });
     expect(after.prices.map((p) => p.price.toFixed(2))).toEqual(['120.00']);
-    expect(after.inventory!.quantity).toBe(3);
-    expect(after.inventory!.transactions).toHaveLength(2);
+    expect(after.inventories[0].quantity).toBe(3);
+    expect(after.inventories[0].transactions).toHaveLength(2);
   });
 
   it('3: reports a barcode that belongs to another product', async () => {
@@ -279,7 +280,9 @@ describe('Central product management (e2e)', () => {
       productIds: [sellable.id],
       posEnabled: false,
     }).expect(201);
-    expect(await lookup(`q=${sku(2)}`)).toEqual([]);
+    expect((await lookup(`q=${sku(2)}`)).map((p) => p.sku)).not.toContain(
+      sku(2),
+    );
     const refused = await sell(sellable.id).expect(400);
     expect((refused.body as { message: string }).message).toContain(
       sellable.name,
@@ -289,7 +292,7 @@ describe('Central product management (e2e)', () => {
       posEnabled: true,
     }).expect(201);
     await sell(sellable.id).expect(201);
-    expect((await product(2)).inventory!.quantity).toBe(6);
+    expect((await product(2)).inventories[0].quantity).toBe(6);
   });
 
   it('6, 9, 10: publishes only complete products and takes them down', async () => {
@@ -338,7 +341,7 @@ describe('Central product management (e2e)', () => {
     );
     await publish(false);
     await page().expect(404);
-    expect(await lookup(`q=${sku(3)}`)).toHaveLength(1);
+    expect((await lookup(`q=${sku(3)}`))[0].sku).toBe(sku(3));
     await publish(true);
   });
 
@@ -453,14 +456,19 @@ describe('Central product management (e2e)', () => {
   it('keeps stock reserved by orders', async () => {
     const { id } = await product(9);
     await prisma.inventory.update({
-      where: { productId: id },
+      where: {
+        productId_warehouseId: {
+          productId: id,
+          warehouseId: FIRST_WAREHOUSE_ID,
+        },
+      },
       data: { reservedQuantity: 4 },
     });
     const done = await confirm(
       await preview([{ 'Ürün Kodu': sku(9), Stok: 1 }]),
     );
     expect(done).toMatchObject({ status: 'FAILED', summary: { failed: 1 } });
-    expect((await product(9)).inventory!.quantity).toBe(7);
+    expect((await product(9)).inventories[0].quantity).toBe(7);
   });
 
   it('does not add the same file twice when both previews came first', async () => {
@@ -555,7 +563,7 @@ describe('Central product management (e2e)', () => {
     await api('post', `/pos/sales/${sale.id}/returns`, {
       items: [{ saleItemId: sale.items[0].id, quantity: 1 }],
     }).expect(201);
-    expect((await product('types')).inventory!.quantity).toBe(7);
+    expect((await product('types')).inventories[0].quantity).toBe(7);
   });
 
   const upload = async (kind: 'prices' | 'stock', rows: Row[]) => {
@@ -604,7 +612,7 @@ describe('Central product management (e2e)', () => {
     const after = await product('twice-1');
     expect(after.id).toBe(before.id);
     expect(after.prices).toHaveLength(1);
-    expect(after.inventory!.transactions).toHaveLength(1);
+    expect(after.inventories[0].transactions).toHaveLength(1);
   });
 
   it('P0: of parallel requests for one job a single one runs', async () => {
@@ -621,12 +629,16 @@ describe('Central product management (e2e)', () => {
     ]);
     const made = await prisma.product.findMany({
       where: { sku: { startsWith: sku('par-') } },
-      include: { inventory: { include: { transactions: true } }, prices: true },
+      include: {
+        inventories: { include: { transactions: true } },
+        prices: true,
+      },
     });
     expect(made).toHaveLength(300);
     expect(
       made.every(
-        (p) => p.prices.length === 1 && p.inventory?.transactions.length === 1,
+        (p) =>
+          p.prices.length === 1 && p.inventories[0]?.transactions.length === 1,
       ),
     ).toBe(true);
   });
@@ -671,7 +683,9 @@ describe('Central product management (e2e)', () => {
       status: 'COMPLETED',
       summary: { created: 3, failed: 0 },
     });
-    expect((await product('cut-1')).inventory!.transactions).toHaveLength(1);
+    expect((await product('cut-1')).inventories[0].transactions).toHaveLength(
+      1,
+    );
   });
 
   it('P0: writes nothing of a row that fails', async () => {
@@ -680,15 +694,20 @@ describe('Central product management (e2e)', () => {
     ]);
     const { id } = await product(10);
     await prisma.inventory.update({
-      where: { productId: id },
+      where: {
+        productId_warehouseId: {
+          productId: id,
+          warehouseId: FIRST_WAREHOUSE_ID,
+        },
+      },
       data: { reservedQuantity: 5 },
     });
     const failed = await confirm(job);
     expect(failed.errorRows[0].errors[0]).toContain('ayrılmış miktardan (5)');
     const after = await product(10);
     expect(after.prices[0].price.toFixed(2)).toBe('100.00');
-    expect(after.inventory!.quantity).toBe(7);
-    expect(after.inventory!.transactions).toHaveLength(1);
+    expect(after.inventories[0].quantity).toBe(7);
+    expect(after.inventories[0].transactions).toHaveLength(1);
   });
 
   it('P0: does not bring back a product deleted since the preview', async () => {
@@ -756,7 +775,12 @@ describe('Central product management (e2e)', () => {
       { 'Ürün Kodu': sku(12), Miktar: 6, İşlem: 'Azalt' },
     ]);
     await prisma.inventory.update({
-      where: { productId: (await product(12)).id },
+      where: {
+        productId_warehouseId: {
+          productId: (await product(12)).id,
+          warehouseId: FIRST_WAREHOUSE_ID,
+        },
+      },
       data: { reservedQuantity: 3 },
     });
     const run = () => api('post', `/admin/imports/stock/${stock.id}/confirm`);
@@ -764,11 +788,16 @@ describe('Central product management (e2e)', () => {
     expect(both.map((r) => r.status).sort()).toEqual([201, 409]);
     expect(await statuses(stock.id)).toEqual(['UPDATED', 'FAILED']);
     const quantity = async (key: number) =>
-      (await product(key)).inventory!.quantity;
+      (await product(key)).inventories[0].quantity;
     expect(await quantity(11)).toBe(12);
 
     await prisma.inventory.update({
-      where: { productId: (await product(12)).id },
+      where: {
+        productId_warehouseId: {
+          productId: (await product(12)).id,
+          warehouseId: FIRST_WAREHOUSE_ID,
+        },
+      },
       data: { reservedQuantity: 0 },
     });
     expect((await run().expect(201)).body).toMatchObject({

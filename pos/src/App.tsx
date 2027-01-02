@@ -111,7 +111,7 @@ export function App() {
       <RegisterSelectPage
         user={user!}
         onSelected={(reg) => {
-          setRegister(reg.id, `${reg.name} (${reg.code})`);
+          setRegister(reg.id, `${reg.name} (${reg.code})`, reg.warehouses);
           setScreen("pos");
         }}
         onLogout={() => void handleLogout()}

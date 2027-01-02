@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { RequireAuth } from "@/components/auth/require-auth";
 import { Header } from "@/components/layout/header";
 import { Sidebar } from "@/components/layout/sidebar";
-import { NAV_ITEMS } from "@/lib/nav";
+import { findNavItem } from "@/lib/nav";
 
 export default function AdminShellLayout({
   children,
@@ -13,10 +13,7 @@ export default function AdminShellLayout({
   children: ReactNode;
 }) {
   const pathname = usePathname();
-  const current = NAV_ITEMS.find((item) => {
-    if (item.href === "/pos") return pathname === "/pos";
-    return pathname === item.href || pathname.startsWith(`${item.href}/`);
-  });
+  const current = findNavItem(pathname);
 
   return (
     <RequireAuth>

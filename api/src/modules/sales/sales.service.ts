@@ -23,7 +23,7 @@ import {
 } from '../../common/utils/money.util';
 import { EnvironmentVariables } from '../../config/env.validation';
 import { AuditService } from '../audit/audit.service';
-import { InventoryService } from '../inventory/inventory.service';
+import { inLockOrder, InventoryService } from '../inventory/inventory.service';
 import { businessDayBounds } from '../payments/accounting.service';
 import { PriceService } from '../pricing/pricing.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -197,7 +197,7 @@ export class SalesService {
         include: saleInclude,
       });
 
-      for (const item of created.items) {
+      for (const item of inLockOrder(created.items)) {
         if (!item.productId) continue;
         await this.inventory.sellAvailableInTransaction(
           tx,
@@ -336,7 +336,7 @@ export class SalesService {
     }
 
     const sale = await this.prisma.$transaction(async (tx) => {
-      for (const item of existing.items) {
+      for (const item of inLockOrder(existing.items)) {
         if (!item.productId) continue;
         await this.inventory.commitReturnInTransaction(
           tx,

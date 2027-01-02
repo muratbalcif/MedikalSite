@@ -71,6 +71,7 @@ model User {
   posSalesAsCashier   PosSale[] @relation("PosSaleCashier")
   posSalesCancelled   PosSale[] @relation("PosSaleCancelledBy")
   posReturnsCreated   PosReturn[] @relation("PosReturnCreatedBy")
+  warehouses             WarehouseUser[]
 
   @@index([status])
   @@index([userType])
@@ -250,7 +251,10 @@ model Product {
   images          ProductImage[]
   attributes      ProductAttribute[]
   compatibility   ProductCompatibility[]
-  inventory       Inventory?
+  /// One row per warehouse that holds or held the product.
+  inventories        Inventory[]
+  stockTransferItems StockTransferItem[]
+  stockCountItems    StockCountItem[]
   prices          ProductPrice[]
   customerPrices  CustomerPrice[]
   cartItems       CartItem[]
@@ -290,9 +294,9 @@ model ProductImage {
 
   product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
 
+  @@unique([productId, contentHash])
   @@index([productId])
   @@index([sortOrder])
-  @@unique([productId, contentHash])
   @@index([objectKey])
   @@map("product_images")
 }
@@ -380,6 +384,11 @@ enum InventoryTransactionType {
   RELEASE
   SALE
   RETURN
+  PURCHASE_IN
+  TRANSFER_IN
+  TRANSFER_OUT
+  STOCK_COUNT_INCREASE
+  STOCK_COUNT_DECREASE
 }
 
 enum PriceType {
@@ -389,18 +398,68 @@ enum PriceType {
   CORPORATE
 }
 
+/// A place that holds stock. Web orders use the default one; a POS register
+/// uses its own, or the default.
+model Warehouse {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String
+  code        String   @unique
+  description String?
+  address     String?
+  /// DB: at most one row is the default (partial unique index).
+  isDefault   Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  inventories  Inventory[]
+  users        WarehouseUser[]
+  registers    PosRegister[]
+  posSales     PosSale[]
+  transfersOut StockTransfer[] @relation("TransferSource")
+  transfersIn  StockTransfer[] @relation("TransferTarget")
+  counts       StockCount[]
+
+  @@index([isActive])
+  @@map("warehouses")
+}
+
+/// Limits a user to these warehouses. Without a row the user works in the
+/// default warehouse only; `warehouse.manage` and SUPER_ADMIN reach all.
+model WarehouseUser {
+  warehouseId String   @db.Uuid
+  userId      String   @db.Uuid
+  createdAt   DateTime @default(now())
+
+  warehouse Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([warehouseId, userId])
+  @@index([userId])
+  @@map("warehouse_users")
+}
+
+/// Stock of one product in one warehouse. Changed only through InventoryService
+/// and the imports, always together with an InventoryTransaction.
+/// DB: CHECK quantity >= 0 and 0 <= reservedQuantity <= quantity.
 model Inventory {
   id               String   @id @default(uuid()) @db.Uuid
-  productId        String   @unique @db.Uuid
+  productId        String   @db.Uuid
+  /// The default is the warehouse created by the migration.
+  warehouseId      String   @default(dbgenerated("'00000000-0000-4000-8000-000000000001'::uuid")) @db.Uuid
   quantity         Int      @default(0)
   reservedQuantity Int      @default(0)
   minimumQuantity  Int      @default(0)
+  maximumQuantity  Int?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
   product      Product                @relation(fields: [productId], references: [id], onDelete: Restrict)
+  warehouse    Warehouse              @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   transactions InventoryTransaction[]
 
+  @@unique([productId, warehouseId])
+  @@index([warehouseId])
   @@index([quantity])
   @@index([reservedQuantity])
   @@index([minimumQuantity])
@@ -415,8 +474,12 @@ model InventoryTransaction {
   quantity         Int
   previousQuantity Int
   newQuantity      Int
+  /// Cost of one piece, when the entry has one.
+  unitCost         Decimal?                 @db.Decimal(12, 2)
   referenceType    String?
   referenceId      String?                  @db.Uuid
+  /// Invoice or delivery note number of a manual entry.
+  documentNumber   String?
   note             String?
   createdAt        DateTime                 @default(now())
   createdBy        String?                  @db.Uuid
@@ -432,7 +495,112 @@ model InventoryTransaction {
   /// — see migration 20260918150000
   /// DB: UNIQUE (productId, referenceId) WHERE type=RETURN AND referenceType=ORDER
   /// — see migration 20260918160000
+  /// DB: UNIQUE (inventoryId, type, referenceId) for STOCK_ENTRY, STOCK_TRANSFER
+  /// and STOCK_COUNT — see migration 20270102200000
   @@map("inventory_transactions")
+}
+
+enum StockTransferStatus {
+  DRAFT
+  PENDING
+  APPROVED
+  COMPLETED
+  CANCELLED
+}
+
+/// Stock moves only when the transfer is completed.
+model StockTransfer {
+  id                String              @id @default(uuid()) @db.Uuid
+  /// Shown as TR-000123.
+  number            Int                 @unique @default(autoincrement())
+  sourceWarehouseId String              @db.Uuid
+  targetWarehouseId String              @db.Uuid
+  status            StockTransferStatus @default(DRAFT)
+  description       String?
+  createdById       String              @db.Uuid
+  approvedById      String?             @db.Uuid
+  completedById     String?             @db.Uuid
+  cancelledById     String?             @db.Uuid
+  createdAt         DateTime            @default(now())
+  approvedAt        DateTime?
+  completedAt       DateTime?
+  cancelledAt       DateTime?
+  updatedAt         DateTime            @updatedAt
+
+  sourceWarehouse Warehouse           @relation("TransferSource", fields: [sourceWarehouseId], references: [id], onDelete: Restrict)
+  targetWarehouse Warehouse           @relation("TransferTarget", fields: [targetWarehouseId], references: [id], onDelete: Restrict)
+  items           StockTransferItem[]
+
+  @@index([sourceWarehouseId])
+  @@index([targetWarehouseId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("stock_transfers")
+}
+
+model StockTransferItem {
+  id         String @id @default(uuid()) @db.Uuid
+  transferId String @db.Uuid
+  productId  String @db.Uuid
+  quantity   Int
+
+  transfer StockTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  product  Product       @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@unique([transferId, productId])
+  @@index([productId])
+  @@map("stock_transfer_items")
+}
+
+enum StockCountStatus {
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+/// DB: one IN_PROGRESS count per warehouse (partial unique index), so the same
+/// difference cannot be applied by two counts.
+model StockCount {
+  id            String           @id @default(uuid()) @db.Uuid
+  /// Shown as SY-000123.
+  number        Int              @unique @default(autoincrement())
+  warehouseId   String           @db.Uuid
+  status        StockCountStatus @default(IN_PROGRESS)
+  description   String?
+  createdById   String           @db.Uuid
+  completedById String?          @db.Uuid
+  createdAt     DateTime         @default(now())
+  completedAt   DateTime?
+  updatedAt     DateTime         @updatedAt
+
+  warehouse Warehouse        @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  items     StockCountItem[]
+
+  @@index([warehouseId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("stock_counts")
+}
+
+model StockCountItem {
+  id              String    @id @default(uuid()) @db.Uuid
+  countId         String    @db.Uuid
+  productId       String    @db.Uuid
+  /// Stock at the moment the product was counted, not when the count started.
+  systemQuantity  Int
+  /// Null until counted.
+  countedQuantity Int?
+  /// countedQuantity - systemQuantity. Added to the stock on completion, so
+  /// sales made after counting are kept.
+  difference      Int?
+  countedAt       DateTime?
+
+  count   StockCount @relation(fields: [countId], references: [id], onDelete: Cascade)
+  product Product    @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@unique([countId, productId])
+  @@index([productId])
+  @@map("stock_count_items")
 }
 
 model ProductPrice {
@@ -1054,6 +1222,7 @@ enum NotificationType {
   BANK_TRANSFER_REJECTED
   PRODUCT_BACK_IN_STOCK
   STOCK_AVAILABLE
+  STOCK_CRITICAL
   CAMPAIGN
   SYSTEM
 }
@@ -1502,9 +1671,12 @@ model PosRegister {
   /// Soft open/close for day session (V1 reporting). Null = closed / never opened.
   openedAt  DateTime?
   closedAt  DateTime?
+  /// Warehouse this register sells from. Null = the default warehouse.
+  warehouseId String?   @db.Uuid
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
+  warehouse Warehouse? @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   sales PosSale[]
 
   @@index([isActive])
@@ -1516,6 +1688,8 @@ model PosSale {
   id              String        @id @default(uuid()) @db.Uuid
   saleNumber      String        @unique
   registerId      String        @db.Uuid
+  /// Warehouse the stock was taken from. Null on sales before warehouses.
+  warehouseId    String?       @db.Uuid
   /// Cashier (admin/POS user).
   userId          String        @db.Uuid
   /// Null = walk-in / misafir.
@@ -1539,6 +1713,7 @@ model PosSale {
   updatedAt       DateTime      @updatedAt
 
   register    PosRegister  @relation(fields: [registerId], references: [id], onDelete: Restrict)
+  warehouse   Warehouse?    @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   user        User         @relation("PosSaleCashier", fields: [userId], references: [id], onDelete: Restrict)
   customer    User?        @relation("PosSaleCustomer", fields: [customerId], references: [id], onDelete: SetNull)
   cancelledBy User?        @relation("PosSaleCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
@@ -1644,6 +1819,8 @@ model PosReturnItem {
   quantity     Int
   /// Refund for this line (tax-inclusive).
   lineRefund   Decimal  @db.Decimal(12, 2)
+  /// False for damaged goods that did not go back into the stock.
+  restocked   Boolean  @default(true)
   createdAt    DateTime @default(now())
 
   return   PosReturn   @relation(fields: [returnId], references: [id], onDelete: Cascade)

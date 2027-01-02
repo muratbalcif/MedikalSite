@@ -3,12 +3,15 @@ import { friendlyErrorMessage } from "../api/http";
 import { fetchCatalogPage, lookupProducts } from "../api/pos";
 import type { PosProductLookup } from "../types/api";
 import { idbGet, idbPut } from "./idb";
+import { usePosStore } from "./pos-store";
 
 type Snapshot = { items: PosProductLookup[]; syncedAt: number };
 
 interface CatalogState {
   items: PosProductLookup[];
   syncedAt: number | null;
+  /** Whose stock `items` shows. */
+  warehouseId: string | null;
   syncing: boolean;
   /** The last request did not reach the API. */
   offline: boolean;
@@ -34,18 +37,24 @@ export function isUnreachable(error: unknown): boolean {
 export const useCatalogStore = create<CatalogState>((set, get) => ({
   items: [],
   syncedAt: null,
+  warehouseId: null,
   syncing: false,
   offline: false,
   error: null,
 
   load: async () => {
+    const warehouseId = warehouse();
+    if (get().warehouseId !== warehouseId) {
+      set({ items: [], syncedAt: null, warehouseId });
+    }
     const saved = await readSnapshot().catch(() => null);
-    if (saved && !get().syncedAt) set(saved);
+    if (saved && !get().syncedAt && warehouse() === warehouseId) set(saved);
   },
 
   sync: async () => {
     if (get().syncing) return;
     set({ syncing: true });
+    const warehouseId = warehouse();
     try {
       const items: PosProductLookup[] = [];
       let cursor: string | null | undefined;
@@ -54,8 +63,10 @@ export const useCatalogStore = create<CatalogState>((set, get) => ({
         items.push(...page.items);
         cursor = page.nextCursor;
       } while (cursor);
+      // The warehouse was changed meanwhile: this is the stock of the old one.
+      if (warehouse() !== warehouseId) return;
       const snapshot = { items, syncedAt: Date.now() };
-      set({ ...snapshot, offline: false, error: null });
+      set({ ...snapshot, warehouseId, offline: false, error: null });
       // Without storage the list still works until the app is closed.
       await writeSnapshot(snapshot).catch((error: unknown) =>
         console.error("Ürün listesi kaydedilemedi", error),
@@ -65,6 +76,7 @@ export const useCatalogStore = create<CatalogState>((set, get) => ({
       set({ offline, error: offline ? null : friendlyErrorMessage(error) });
     } finally {
       set({ syncing: false });
+      if (warehouse() !== warehouseId) void get().sync();
     }
   },
 }));
@@ -159,5 +171,11 @@ export function sortByName(items: PosProductLookup[]): PosProductLookup[] {
   return [...items].sort((a, b) => collator.compare(a.name, b.name));
 }
 
-const readSnapshot = () => idbGet<Snapshot>("products");
-const writeSnapshot = (snapshot: Snapshot) => idbPut("products", snapshot);
+const warehouse = () => usePosStore.getState().warehouseId;
+const snapshotKey = () => {
+  const id = warehouse();
+  return id ? `products:${id}` : "products";
+};
+const readSnapshot = () => idbGet<Snapshot>(snapshotKey());
+const writeSnapshot = (snapshot: Snapshot) =>
+  idbPut(snapshotKey(), snapshot);

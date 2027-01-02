@@ -1,5 +1,9 @@
 import { create } from "zustand";
-import type { CreatePosSaleRequest, PosProductLookup } from "../types/api";
+import type {
+  CreatePosSaleRequest,
+  PosProductLookup,
+  PosWarehouse,
+} from "../types/api";
 import type { Discount } from "../utils/cart";
 import { money } from "../utils/money";
 
@@ -37,6 +41,9 @@ export interface SaleAttempt {
 export interface PosState {
   registerId: string | null;
   registerLabel: string | null;
+  warehouses: PosWarehouse[];
+  /** Null while the API is older: it then uses its only stock. */
+  warehouseId: string | null;
   cart: CartLine[];
   selectedLineId: string | null;
   customer: SelectedCustomer | null;
@@ -51,7 +58,7 @@ export interface PosState {
   removeLine: (productId: string) => void;
   selectLine: (productId: string | null) => void;
   setCustomer: (customer: SelectedCustomer | null) => void;
-  setRegister: (id: string, label: string) => void;
+  setRegister: (id: string, label: string, warehouses?: PosWarehouse[]) => void;
   setLineDiscount: (productId: string, discount: Discount | null) => void;
   setCartDiscount: (discount: Discount | null) => void;
   setAttempt: (attempt: SaleAttempt | null) => void;
@@ -61,6 +68,8 @@ export interface PosState {
 export const usePosStore = create<PosState>((set, get) => ({
   registerId: null,
   registerLabel: null,
+  warehouses: [],
+  warehouseId: null,
   cart: [],
   selectedLineId: null,
   customer: null,
@@ -165,7 +174,13 @@ export const usePosStore = create<PosState>((set, get) => ({
 
   setCustomer: (customer) => set({ customer }),
 
-  setRegister: (id, label) => set({ registerId: id, registerLabel: label }),
+  setRegister: (id, label, warehouses = []) =>
+    set({
+      registerId: id,
+      registerLabel: label,
+      warehouses,
+      warehouseId: warehouses[0]?.id ?? null,
+    }),
 
   setLineDiscount: (productId, discount) =>
     set((state) => ({

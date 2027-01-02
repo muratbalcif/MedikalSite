@@ -3,7 +3,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { StatCard } from "@/components/ui/stat-card";
 import { useAuth } from "@/hooks/use-auth";
+import { usePermissions } from "@/hooks/use-permissions";
+import { isOnlyCashier } from "@/lib/permissions";
 import { fetchDashboardTotals } from "@/services/dashboard.service";
+import { stockService } from "@/services/stock.service";
 
 export default function DashboardPage() {
   const { user } = useAuth();
@@ -11,6 +14,12 @@ export default function DashboardPage() {
     queryKey: ["dashboard-totals"],
     queryFn: fetchDashboardTotals,
   });
+  const { can, roles } = usePermissions();
+  const stock = useQuery({
+    queryKey: ["stock", "overview", ""],
+    queryFn: () => stockService.overview(),
+    enabled: can("stock.read") && !isOnlyCashier(roles),
+  }).data;
 
   return (
     <div className="space-y-6">
@@ -75,8 +84,28 @@ export default function DashboardPage() {
           />
           <StatCard
             label="Kritik stoklar"
-            value={data?.criticalStock ?? null}
+            value={stock?.criticalProducts ?? null}
           />
+          {stock ? (
+            <>
+              <StatCard label="Stoğu biten" value={stock.outOfStockProducts} />
+              <StatCard label="Stokta olan ürün" value={stock.stockedProducts} />
+              <StatCard
+                label="Stok değeri (maliyet)"
+                value={Number(stock.value.costValue).toLocaleString("tr-TR", {
+                  style: "currency",
+                  currency: "TRY",
+                })}
+                hint={
+                  stock.value.withoutCost > 0
+                    ? `${stock.value.withoutCost} kaydın maliyeti bilinmiyor`
+                    : undefined
+                }
+              />
+              <StatCard label="Bugün stoğa giren" value={stock.todayIn} />
+              <StatCard label="Bugün stoktan çıkan" value={stock.todayOut} />
+            </>
+          ) : null}
           <StatCard
             label="Aktif kampanyalar"
             value={data?.activeCampaigns ?? null}

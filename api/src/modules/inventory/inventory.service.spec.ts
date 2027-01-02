@@ -3,6 +3,7 @@ import { InventoryService } from './inventory.service';
 
 describe('InventoryService', () => {
   const prisma = {
+    warehouse: { findFirst: jest.fn().mockResolvedValue({ id: 'w1' }) },
     inventory: {
       findUnique: jest.fn(),
       upsert: jest.fn(),
@@ -332,5 +333,79 @@ describe('InventoryService', () => {
         data: expect.objectContaining({ type: 'RETURN', quantity: 1 }),
       }),
     );
+  });
+});
+
+describe('InventoryService warehouses', () => {
+  const row = (warehouseId: string, over = {}) => ({
+    id: `inv-${warehouseId}`,
+    productId: 'p1',
+    warehouseId,
+    quantity: 5,
+    reservedQuantity: 2,
+    minimumQuantity: 2,
+    ...over,
+  });
+  const setup = (movedIn?: string) => {
+    const tx = {
+      warehouse: { findFirst: jest.fn().mockResolvedValue({ id: 'now' }) },
+      inventory: {
+        findUnique: jest.fn(
+          ({ where }: { where: { productId_warehouseId: Key } }) =>
+            Promise.resolve(row(where.productId_warehouseId.warehouseId)),
+        ),
+        update: jest.fn().mockResolvedValue(row('x')),
+      },
+      inventoryTransaction: {
+        create: jest.fn(),
+        // First call looks for the earlier movement, the next for a duplicate.
+        findFirst: jest
+          .fn()
+          .mockResolvedValue(null)
+          .mockResolvedValueOnce(
+            movedIn ? { inventory: { warehouseId: movedIn } } : null,
+          ),
+      },
+      $queryRaw: jest.fn(),
+    };
+    const notifications = { enqueueCriticalStock: jest.fn() };
+    const service = new InventoryService(tx as never, notifications as never);
+    return { tx, service, notifications };
+  };
+  type Key = { productId: string; warehouseId: string };
+  const order = { referenceType: 'ORDER', referenceId: 'o1' };
+
+  it('ships and restocks an order where it was reserved, not in a new default', async () => {
+    for (const method of [
+      'commitSaleInTransaction',
+      'releaseStockInTransaction',
+      'commitReturnInTransaction',
+    ] as const) {
+      const { tx, service } = setup('then');
+      await service[method](tx as never, 'p1', 1, order);
+      expect(tx.inventory.update).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 'inv-then' } }),
+      );
+    }
+  });
+
+  it('warns once when stock falls to the minimum', async () => {
+    const { tx, service, notifications } = setup();
+    await service.sellAvailableInTransaction(tx as never, 'p1', 1, {
+      warehouseId: 'w2',
+    });
+    expect(notifications.enqueueCriticalStock).toHaveBeenCalledWith(tx, {
+      productId: 'p1',
+      warehouseId: 'w2',
+      available: 2,
+    });
+
+    // Already at the minimum: selling more does not warn again.
+    notifications.enqueueCriticalStock.mockClear();
+    tx.inventory.findUnique.mockResolvedValue(row('w2', { quantity: 4 }));
+    await service.sellAvailableInTransaction(tx as never, 'p1', 1, {
+      warehouseId: 'w2',
+    });
+    expect(notifications.enqueueCriticalStock).not.toHaveBeenCalled();
   });
 });

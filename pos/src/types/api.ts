@@ -34,6 +34,16 @@ export interface PosRegister {
   isActive: boolean;
   openedAt: string | null;
   closedAt: string | null;
+  /**
+   * Warehouses this user may sell from, the default first. Missing while the
+   * API is older than this client.
+   */
+  warehouses?: PosWarehouse[];
+}
+
+export interface PosWarehouse {
+  id: string;
+  name: string;
 }
 
 export interface PosProductLookup {
@@ -139,6 +149,7 @@ export interface CreatePosPayment {
 
 export interface CreatePosSaleRequest {
   registerId: string;
+  warehouseId?: string;
   customerId?: string | null;
   items: CreatePosSaleItem[];
   payments: CreatePosPayment[];
@@ -170,7 +181,8 @@ export interface PosReturn {
 }
 
 export interface CreatePosReturnRequest {
-  items: Array<{ saleItemId: string; quantity: number }>;
+  /** `restock: false` refunds damaged goods without putting them back. */
+  items: Array<{ saleItemId: string; quantity: number; restock?: false }>;
   reason?: string;
   note?: string;
 }

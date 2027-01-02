@@ -7,6 +7,7 @@ import { AppModule } from '../src/app.module';
 import { HttpExceptionFilter } from '../src/common/filters/http-exception.filter';
 import { AdminService } from '../src/modules/admin/admin.service';
 import { AuthService } from '../src/modules/auth/auth.service';
+import { FIRST_WAREHOUSE_ID } from '../src/modules/inventory/inventory.service';
 import { PrismaService } from '../src/modules/prisma/prisma.service';
 
 type Sale = {
@@ -41,8 +42,13 @@ describe('POS sale (e2e)', () => {
         })),
       });
   const stock = async () =>
-    (await prisma.inventory.findUniqueOrThrow({ where: { productId } }))
-      .quantity;
+    (
+      await prisma.inventory.findUniqueOrThrow({
+        where: {
+          productId_warehouseId: { productId, warehouseId: FIRST_WAREHOUSE_ID },
+        },
+      })
+    ).quantity;
 
   beforeAll(async () => {
     const module = await Test.createTestingModule({
@@ -96,7 +102,7 @@ describe('POS sale (e2e)', () => {
         category: {
           create: { name: `Cat POS ${suffix}`, slug: `cat-pos-${suffix}` },
         },
-        inventory: { create: { quantity: 50, reservedQuantity: 0 } },
+        inventories: { create: { quantity: 50, reservedQuantity: 0 } },
         prices: { create: { type: 'RETAIL', price: '100.00', active: true } },
       },
     });
@@ -115,6 +121,7 @@ describe('POS sale (e2e)', () => {
       await prisma.posSale.deleteMany({ where: sale });
       await prisma.posRegister.delete({ where: { id: registerId } });
       await prisma.inventoryTransaction.deleteMany({ where: { productId } });
+      await prisma.inventory.deleteMany({ where: { productId } });
       await prisma.product.delete({ where: { id: productId } });
       await prisma.brand.deleteMany({ where: { slug: `brand-pos-${suffix}` } });
       await prisma.category.deleteMany({

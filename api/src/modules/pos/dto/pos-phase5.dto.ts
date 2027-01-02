@@ -4,6 +4,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsDateString,
   IsEnum,
   IsInt,
@@ -25,6 +26,14 @@ export class PosReturnItemInputDto {
   @IsInt()
   @Min(1)
   quantity!: number;
+
+  @ApiPropertyOptional({
+    default: true,
+    description: 'False for damaged goods: refunded, not put back into stock',
+  })
+  @IsOptional()
+  @IsBoolean()
+  restock?: boolean;
 }
 
 export class PosReturnPaymentInputDto {
@@ -91,6 +100,9 @@ export class PosReturnItemResponseDto {
 
   @ApiProperty()
   lineRefund!: string;
+
+  @ApiProperty()
+  restocked!: boolean;
 }
 
 export class PosReturnPaymentResponseDto {

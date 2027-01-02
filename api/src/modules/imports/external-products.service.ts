@@ -12,6 +12,7 @@ import {
   Prisma,
 } from '@prisma/client';
 import { slugifyTr, uniqueSlug } from '../../common/utils/slug.util';
+import { defaultWarehouseId } from '../inventory/inventory.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   categorySegments,
@@ -291,9 +292,14 @@ export class ExternalProductsService {
           data: { productId: product.id, type: PriceType.RETAIL, price },
         });
       }
-      await tx.$queryRaw`SELECT id FROM inventories WHERE "productId" = ${product.id}::uuid FOR UPDATE`;
-      const inventory = await tx.inventory.findUniqueOrThrow({
-        where: { productId: product.id },
+      const warehouseId = await defaultWarehouseId(tx);
+      await tx.$queryRaw`SELECT id FROM inventories WHERE "productId" = ${product.id}::uuid AND "warehouseId" = ${warehouseId}::uuid FOR UPDATE`;
+      const inventory = await tx.inventory.upsert({
+        where: {
+          productId_warehouseId: { productId: product.id, warehouseId },
+        },
+        update: {},
+        create: { productId: product.id, warehouseId },
       });
       if (inventory.quantity !== input.stock) {
         if (input.stock < inventory.reservedQuantity) {
@@ -374,7 +380,9 @@ export class ExternalProductsService {
           ...refs,
           vatRate: row.vatRate ?? 20,
           active: false,
-          inventory: { create: { quantity: 0 } },
+          inventories: {
+            create: { quantity: 0, warehouseId: await defaultWarehouseId(tx) },
+          },
         },
         select: { id: true, sku: true },
       });

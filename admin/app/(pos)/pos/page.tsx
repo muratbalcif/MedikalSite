@@ -56,7 +56,7 @@ export default function AdminPosSellPage() {
           user={posUser}
           windowsDownloadHref="/pos/download"
           onSelected={(reg) => {
-            setRegister(reg.id, `${reg.name} (${reg.code})`);
+            setRegister(reg.id, `${reg.name} (${reg.code})`, reg.warehouses);
           }}
           onLogout={() => void handleLogout()}
         />
