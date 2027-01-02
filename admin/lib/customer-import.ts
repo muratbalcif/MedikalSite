@@ -6,18 +6,20 @@ const USER_TYPES: Record<string, string> = {
 /**
  * Parses customer import CSV lines.
  * Header optional. Columns:
- * Ad,Soyad,E-posta,Telefon,Müşteri Tipi,Firma Adı,Vergi No,Vergi Dairesi
- * (the English names firstName,lastName,email,phone,userType,companyName,taxNumber,taxOffice also work)
+ * Ad,Soyad,E-posta,Telefon,Müşteri Tipi,Firma Adı,Vergi No,Vergi Dairesi,Cari Kodu
+ * A row needs a name and an email or a Cari Kodu.
+ * (the English names firstName,lastName,email,phone,userType,companyName,taxNumber,taxOffice,customerCode also work)
  */
 export function parseCustomerImportCsv(raw: string): Array<{
   firstName: string;
   lastName: string;
-  email: string;
+  email?: string;
   phone?: string;
   userType?: string;
   companyName?: string;
   taxNumber?: string;
   taxOffice?: string;
+  customerCode?: string;
 }> {
   const lines = raw
     .split(/\r?\n/)
@@ -37,31 +39,23 @@ export function parseCustomerImportCsv(raw: string): Array<{
     start = 1;
   }
 
-  const rows: Array<{
-    firstName: string;
-    lastName: string;
-    email: string;
-    phone?: string;
-    userType?: string;
-    companyName?: string;
-    taxNumber?: string;
-    taxOffice?: string;
-  }> = [];
+  const rows: ReturnType<typeof parseCustomerImportCsv> = [];
 
   for (let i = start; i < lines.length; i++) {
     const cols = split(lines[i]!);
-    const [firstName, lastName, email, phone, userType, companyName, taxNumber, taxOffice] =
+    const [firstName, lastName, email, phone, userType, companyName, taxNumber, taxOffice, customerCode] =
       cols;
-    if (!firstName || !lastName || !email) continue;
+    if (!firstName || (!customerCode && (!lastName || !email))) continue;
     rows.push({
       firstName,
-      lastName,
-      email,
+      lastName: lastName ?? "",
+      email: email || undefined,
       phone: phone || undefined,
       userType: USER_TYPES[userType?.toLocaleLowerCase("tr-TR") ?? ""] ?? (userType || undefined),
       companyName: companyName || undefined,
       taxNumber: taxNumber || undefined,
       taxOffice: taxOffice || undefined,
+      customerCode: customerCode || undefined,
     });
   }
   return rows;

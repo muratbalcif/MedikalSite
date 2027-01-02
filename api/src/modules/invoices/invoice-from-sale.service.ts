@@ -13,6 +13,7 @@ import {
   Prisma,
   SaleStatus,
 } from '@prisma/client';
+import { hasRealEmail } from '../../common/utils/customer-email.util';
 import { toMoneyString } from '../../common/utils/money.util';
 import { EnvironmentVariables } from '../../config/env.validation';
 import { PrismaService } from '../prisma/prisma.service';
@@ -241,7 +242,9 @@ export class InvoiceFromSaleService {
       ),
       currency: sale.currency,
       description: saleInvoiceDescription(sale.id),
-      receiverEmail: sale.customer.email,
+      receiverEmail: hasRealEmail(sale.customer.email)
+        ? sale.customer.email
+        : null,
       lines: lineInputs,
       expectedGrandTotal: toMoneyString(sale.totalAmount),
     };

@@ -103,7 +103,7 @@ export default function CustomerDetailPage() {
                     {c.firstName} {c.lastName}
                   </h1>
                   <p className="text-sm text-slate-600">
-                    {c.corporate?.companyName ?? c.email} · {userStatusLabel(c.status)} · Bakiye{" "}
+                    {c.corporate?.companyName ?? (c.email || "E-posta yok")} · {userStatusLabel(c.status)} · Bakiye{" "}
                     <strong>{c.account.balance}</strong>
                   </p>
                 </div>
@@ -186,7 +186,7 @@ export default function CustomerDetailPage() {
               <div className="grid gap-3 sm:grid-cols-2 rounded-xl border bg-white p-4 text-sm">
                 <p>Ad: {c.firstName}</p>
                 <p>Soyad: {c.lastName}</p>
-                <p>E-posta: {c.email}</p>
+                <p>E-posta: {c.email || "—"}</p>
                 <p>Telefon: {c.phone ?? "—"}</p>
                 <p>Tip: {c.userType}</p>
                 <p>Durum: {userStatusLabel(c.status)}</p>

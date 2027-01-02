@@ -28,6 +28,16 @@ Ayşe,Demir,ayse@example.com,,BİREYSEL
     );
   });
 
+  it("takes customers without email when they have a code", () => {
+    const rows = parseCustomerImportCsv(`Ad,Soyad,E-posta,Telefon,Müşteri Tipi,Firma Adı,Vergi No,Vergi Dairesi,Cari Kodu
+Örnek Müşteri,,,05550000000,Bireysel,,,,CR1
+Kodsuz Müşteri,,,05550000001
+`);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0]?.customerCode, "CR1");
+    assert.equal(rows[0]?.email, undefined);
+  });
+
   it("parses headerless rows", () => {
     const rows = parseCustomerImportCsv("John,Doe,john@example.com");
     assert.equal(rows.length, 1);

@@ -194,13 +194,20 @@ class CustomerImportRowDto {
   @IsString()
   firstName!: string;
 
-  @ApiProperty()
+  @ApiPropertyOptional()
+  @IsOptional()
   @IsString()
-  lastName!: string;
+  lastName?: string;
 
-  @ApiProperty()
+  @ApiPropertyOptional({ description: 'Required without customerCode' })
+  @IsOptional()
   @IsEmail()
-  email!: string;
+  email?: string;
+
+  @ApiPropertyOptional({ description: 'Identifies customers without email' })
+  @IsOptional()
+  @Matches(/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/)
+  customerCode?: string;
 
   @ApiPropertyOptional()
   @IsOptional()

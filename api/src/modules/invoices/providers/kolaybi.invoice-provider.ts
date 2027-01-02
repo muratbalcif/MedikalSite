@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { hasRealEmail } from '../../../common/utils/customer-email.util';
 import { KolayBiClient } from '../clients/kolaybi.client';
 import { KolayBiApiError } from '../clients/kolaybi.errors';
 import {
@@ -1011,7 +1012,9 @@ export class KolayBiInvoiceProvider implements InvoiceProvider {
       code: stableCode,
     };
 
-    if (input.email?.trim()) form.email = input.email.trim();
+    if (input.email?.trim() && hasRealEmail(input.email.trim())) {
+      form.email = input.email.trim();
+    }
     if (input.phone?.trim()) form.phone = input.phone.trim();
     if (isCorporate && input.taxOffice?.trim()) {
       form.tax_office = input.taxOffice.trim();

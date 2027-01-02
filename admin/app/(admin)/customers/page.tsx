@@ -20,6 +20,13 @@ const FILTERS = [
   { value: "CREDITOR", label: "Alacaklı" },
 ] as const;
 
+const IMPORT_ERRORS: Record<string, string> = {
+  "already exists": "zaten kayıtlı",
+  "phone already exists": "bu telefonla kayıtlı müşteri var",
+  "firstName and email or customerCode required": "ad ve e-posta ya da cari kodu gerekli",
+  "corporate requires companyName, taxNumber, taxOffice": "kurumsal için firma, vergi no ve vergi dairesi gerekli",
+};
+
 const EMPTY_INVITE = {
   email: "",
   firstName: "",
@@ -109,7 +116,7 @@ export default function CustomersPage() {
       const rows = parseCustomerImportCsv(importCsv);
       if (rows.length === 0) {
         throw new Error(
-          "Geçerli satır yok. Ad, Soyad ve E-posta zorunlu.",
+          "Geçerli satır yok. Ad ile birlikte E-posta ya da Cari Kodu zorunlu.",
         );
       }
       return customersAdminService.importRows(rows);
@@ -123,7 +130,12 @@ export default function CustomersPage() {
       const errored =
         res.results?.filter((r) => r.status === "error").length ?? 0;
       setImportResult(
-        `Aktarım tamamlandı: ${created} oluşturuldu, ${skipped} atlandı, ${errored} hata.`,
+        [
+          `Aktarım tamamlandı: ${created} oluşturuldu, ${skipped} atlandı, ${errored} hata.`,
+          ...(res.results ?? [])
+            .filter((r) => r.status !== "created")
+            .map((r) => `${r.row}. müşteri: ${IMPORT_ERRORS[r.error ?? ""] ?? r.error}`),
+        ].join("\n"),
       );
       setImportCsv("");
       void queryClient.invalidateQueries({ queryKey: ["admin-customers"] });
@@ -199,7 +211,7 @@ export default function CustomersPage() {
           </p>
         ) : null}
         {importResult ? (
-          <p className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+          <p className="whitespace-pre-line rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
             {importResult}
           </p>
         ) : null}
@@ -218,9 +230,9 @@ export default function CustomersPage() {
               Müşterileri CSV ile aktar
             </p>
             <p className="text-xs text-slate-500">
-              Kolonlar: Ad,Soyad,E-posta,Telefon,Müşteri Tipi,Firma Adı,Vergi No,Vergi Dairesi
-              — kurumsal için company/tax alanları zorunlu. Şifre gönderilmez;
-              aktivasyon e-postası kuyruğa alınır.
+              Kolonlar: Ad,Soyad,E-posta,Telefon,Müşteri Tipi,Firma Adı,Vergi No,Vergi Dairesi,Cari Kodu
+              — kurumsal için firma ve vergi alanları zorunlu. E-postası olmayan müşteride Cari Kodu
+              yazın; davet gönderilmez. E-postası olanlara aktivasyon e-postası kuyruğa alınır.
             </p>
             <textarea
               required
@@ -426,7 +438,7 @@ export default function CustomersPage() {
                         {c.firstName} {c.lastName}
                       </Link>
                     </td>
-                    <td className="px-3 py-2">{c.email}</td>
+                    <td className="px-3 py-2">{c.email || "—"}</td>
                     <td className="px-3 py-2">{c.phone ?? "—"}</td>
                     <td className="px-3 py-2">{userTypeLabel(c.userType)}</td>
                     <td className="px-3 py-2">{c.companyName ?? "—"}</td>
