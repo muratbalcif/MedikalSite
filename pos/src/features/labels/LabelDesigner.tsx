@@ -12,6 +12,7 @@ import {
   moveLayer,
   PRESETS,
   productData,
+  sizeText,
   withSamples,
   type Alignment,
   type LabelData,
@@ -241,7 +242,7 @@ function PreviewModal({
   return (
     <ModalShell title="Baskı önizleme" onClose={onClose} wide>
       <p className="mb-3 text-sm text-slate-600">
-        {draft.widthMm} × {draft.heightMm} mm · {copies} kopya · yazıcıya gidecek noktalar
+        {sizeText(draft)} · {copies} kopya · yazıcıya gidecek noktalar
       </p>
       <LabelPreview template={draft} data={data} className="mx-auto max-h-[50vh] max-w-full" />
       <ul className="mt-3 text-sm">
@@ -386,7 +387,7 @@ function LabelPanel() {
   const size = designSize(draft);
   const landscape = size.w >= size.h;
   const ready = BUILTIN_TEMPLATES.find(
-    (t) => t.widthMm === draft.widthMm && t.heightMm === draft.heightMm,
+    (t) => t.widthMm === draft.widthMm && t.heightMm === draft.heightMm && t.rows === draft.rows,
   );
   return (
     <>
@@ -397,13 +398,13 @@ function LabelPanel() {
           value={ready?.id ?? ""}
           onChange={(e) => {
             const t = BUILTIN_TEMPLATES.find((b) => b.id === e.target.value);
-            if (t) editDraft({ widthMm: t.widthMm, heightMm: t.heightMm });
+            if (t) editDraft({ widthMm: t.widthMm, heightMm: t.heightMm, rows: t.rows });
           }}
         >
           <option value="">Özel</option>
           {BUILTIN_TEMPLATES.map((t) => (
             <option key={t.id} value={t.id}>
-              {t.widthMm} × {t.heightMm} mm
+              {sizeText(t)}
             </option>
           ))}
         </select>
@@ -412,7 +413,13 @@ function LabelPanel() {
         <NumberField label="Genişlik (mm)" value={draft.widthMm} min={LIMITS.minWidth} max={LIMITS.maxWidth} onChange={(widthMm) => editDraft({ widthMm })} />
         <NumberField label="Yükseklik (mm)" value={draft.heightMm} min={LIMITS.minHeight} max={LIMITS.maxHeight} onChange={(heightMm) => editDraft({ heightMm })} />
         <NumberField label="Kenar boşluğu (mm)" value={draft.marginMm} min={0} max={7} onChange={(marginMm) => editDraft({ marginMm })} />
+        <NumberField label="Parça sayısı" value={draft.rows} min={1} max={10} step={1} onChange={(n) => editDraft({ rows: Math.round(n) })} />
       </div>
+      {draft.rows > 1 ? (
+        <p className="text-xs text-slate-500">
+          Yükseklik etiketin tamamıdır. Tek parçayı tasarlarsınız, 1 kopya {draft.rows} parça basar.
+        </p>
+      ) : null}
       <fieldset>
         <legend className="text-xs font-semibold text-slate-600">Tasarım yönü</legend>
         <div className="mt-1 flex gap-2">

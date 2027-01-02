@@ -61,6 +61,7 @@ export function BatchPrint({ notify }: { notify: (message: string) => void }) {
         <div className="flex items-center justify-between">
           <h2 className="font-bold">
             {batch.length} ürün · {total} etiket
+            {template.rows > 1 ? ` (${total * template.rows} parça)` : ""}
           </h2>
           <div className="flex gap-2">
             <button type="button" className={buttonClass} disabled={!batch.length} onClick={() => setBatch([])}>

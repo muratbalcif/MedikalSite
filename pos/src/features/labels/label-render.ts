@@ -222,12 +222,17 @@ export function renderPrint(
   const { canvas: design, issues } = renderDesign(t, data);
   const [canvas, ctx] = newCanvas(mmToDots(t.widthMm, t.dpi), mmToDots(t.heightMm, t.dpi));
   ctx.translate(mmToDots(offset.xMm, t.dpi), mmToDots(offset.yMm, t.dpi));
-  if (t.rotated) {
-    ctx.translate(canvas.width, 0);
-    ctx.rotate(Math.PI / 2);
-  }
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(design, 0, 0);
+  for (let row = 0; row < t.rows; row++) {
+    ctx.save();
+    ctx.translate(0, mmToDots((row * t.heightMm) / t.rows, t.dpi));
+    if (t.rotated) {
+      ctx.translate(canvas.width, 0);
+      ctx.rotate(Math.PI / 2);
+    }
+    ctx.drawImage(design, 0, 0);
+    ctx.restore();
+  }
   const { data: rgba } = ctx.getImageData(0, 0, canvas.width, canvas.height);
   return { bitmap: packBitmap(rgba, canvas.width, canvas.height), issues };
 }

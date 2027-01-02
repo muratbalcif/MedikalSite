@@ -37,7 +37,7 @@ Anamur Medikal'in mevcut Windows masaüstü POS uygulamasına isteğe bağlı bi
 
 ## İlk varsayılanlar
 
-- Önerilen başlangıç şablonu: 40 × 30 mm; kullanıcı değiştirebilir.
+- Başlangıç şablonu: 40 × 80 mm, perforeyle 4 parçaya bölünmüş etiket (ürün adı + barkod). Yükseklik etiketin tamamıdır; 1 kopya 4 parça basar. Ölçü ve **Parça sayısı** değiştirilebilir.
 - Yazıcı: Xprinter XP-470B.
 - Protokol: TSPL.
 - Ürün/stok/Excel bağlantıları zorunlu değil.
@@ -81,7 +81,7 @@ Kod tamam; **gerçek XP-470B ile fiziksel baskı henüz doğrulanmadı.** Doğru
 2. POS → **Etiket Yönetimi → Etiket Tasarla**: takılı etiketin ölçüsünü seçin.
 3. **Yazıcı Ayarları**: yazıcıyı seçin, etiket aralığını girin (çoğu ruloda 2 mm).
 4. **Etiket sensörünü ayarla**, ardından **Test etiketi yazdır**. Doğru çıktıysa **Evet, doğru**.
-5. Bir ürünle 40 × 30 şablonunu basın ve barkodu kasa okuyucusuyla okutun.
+5. Bir ürünle takılı etikete uygun şablonu basın ve barkodu kasa okuyucusuyla okutun.
 
 | Belirti | Çözüm |
 |---|---|

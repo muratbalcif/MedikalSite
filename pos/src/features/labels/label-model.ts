@@ -64,6 +64,8 @@ export const templateSchema = z.object({
     .min(LIMITS.minHeight, `Yükseklik en az ${LIMITS.minHeight} mm olmalı`)
     .max(LIMITS.maxHeight, `Yükseklik en fazla ${LIMITS.maxHeight} mm olabilir`),
   dpi: z.literal(DPI),
+  /** One label torn into equal pieces along its height; the design repeats on each. */
+  rows: z.number().int().min(1).max(10).default(1),
   /** The design is turned 90° on the same label stock. */
   rotated: z.boolean(),
   marginMm: z.number().min(0).max(20),
@@ -125,11 +127,14 @@ export function withSamples(data: LabelData): LabelData {
   };
 }
 
-/** Size of the design surface, which is turned when the design is rotated. */
+/** Size of the design surface: one piece, turned when the design is rotated. */
 export function designSize(t: LabelTemplate): { w: number; h: number } {
-  return t.rotated
-    ? { w: t.heightMm, h: t.widthMm }
-    : { w: t.widthMm, h: t.heightMm };
+  const pieceMm = t.heightMm / t.rows;
+  return t.rotated ? { w: pieceMm, h: t.widthMm } : { w: t.widthMm, h: pieceMm };
+}
+
+export function sizeText(t: LabelTemplate): string {
+  return `${t.widthMm} × ${t.heightMm} mm${t.rows > 1 ? ` · ${t.rows} parça` : ""}`;
 }
 
 export interface LabelIssue {
@@ -255,6 +260,7 @@ function builtin(widthMm: number, heightMm: number): LabelTemplate {
     widthMm,
     heightMm,
     dpi: DPI,
+    rows: 1,
     rotated: false,
     marginMm: 1.5,
     elements: [],
@@ -279,7 +285,23 @@ function builtin(widthMm: number, heightMm: number): LabelTemplate {
   return t;
 }
 
+/** The shop's roll: one label perforated into four, product name above the barcode. */
+function fourPiece(): LabelTemplate {
+  const t: LabelTemplate = {
+    ...builtin(40, 80),
+    id: "builtin-40x80-4",
+    name: "40 × 80 mm 4'lü barkod etiketi",
+    rows: 4,
+  };
+  t.elements = [
+    { ...createElement("name", t), id: "name", h: 5.5, fontPt: 8, bold: false, align: "left" } as TextElement,
+    { ...createElement("barcode", t), id: "barcode", y: 7.5, h: 11 },
+  ];
+  return t;
+}
+
 export const BUILTIN_TEMPLATES: LabelTemplate[] = [
+  fourPiece(),
   builtin(40, 30),
   builtin(50, 30),
   builtin(60, 40),
