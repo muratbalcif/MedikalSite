@@ -1,7 +1,13 @@
+const USER_TYPES: Record<string, string> = {
+  bireysel: "INDIVIDUAL",
+  kurumsal: "CORPORATE",
+};
+
 /**
  * Parses customer import CSV lines.
  * Header optional. Columns:
- * firstName,lastName,email,phone,userType,companyName,taxNumber,taxOffice
+ * Ad,Soyad,E-posta,Telefon,Müşteri Tipi,Firma Adı,Vergi No,Vergi Dairesi
+ * (the English names firstName,lastName,email,phone,userType,companyName,taxNumber,taxOffice also work)
  */
 export function parseCustomerImportCsv(raw: string): Array<{
   firstName: string;
@@ -24,7 +30,10 @@ export function parseCustomerImportCsv(raw: string): Array<{
 
   let start = 0;
   const first = split(lines[0]!).map((c) => c.toLowerCase());
-  if (first.includes("email") && first.includes("firstname")) {
+  if (
+    (first.includes("email") && first.includes("firstname")) ||
+    (first.includes("ad") && first.includes("soyad"))
+  ) {
     start = 1;
   }
 
@@ -49,7 +58,7 @@ export function parseCustomerImportCsv(raw: string): Array<{
       lastName,
       email,
       phone: phone || undefined,
-      userType: userType || undefined,
+      userType: USER_TYPES[userType?.toLocaleLowerCase("tr-TR") ?? ""] ?? (userType || undefined),
       companyName: companyName || undefined,
       taxNumber: taxNumber || undefined,
       taxOffice: taxOffice || undefined,

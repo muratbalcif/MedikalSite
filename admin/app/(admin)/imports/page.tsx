@@ -47,7 +47,7 @@ export default function ImportsHubPage() {
             Toplu İşlemler
           </h2>
           <p className="text-sm text-slate-500">
-            CSV / XLSX — önce preview, sonra confirm. Örnek Excel şablonlarını
+            CSV / XLSX — önce önizleme, sonra onay. Örnek Excel şablonlarını
             indirip düzenleyebilirsiniz.
           </p>
         </div>
@@ -75,7 +75,7 @@ export default function ImportsHubPage() {
         </div>
 
         <section className="space-y-2">
-          <h3 className="font-semibold">Import geçmişi</h3>
+          <h3 className="font-semibold">Aktarım geçmişi</h3>
           <div className="overflow-x-auto rounded-xl border bg-white">
             <table className="min-w-full text-left text-sm">
               <thead className="bg-slate-50 text-slate-600">
