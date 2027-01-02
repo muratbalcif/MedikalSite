@@ -12,6 +12,7 @@ describe('InventoryService', () => {
       count: jest.fn(),
       findMany: jest.fn(),
     },
+    productCost: { findUnique: jest.fn(() => Promise.resolve(null)) },
     inventoryTransaction: {
       create: jest.fn(),
       count: jest.fn(),
@@ -356,6 +357,7 @@ describe('InventoryService warehouses', () => {
         ),
         update: jest.fn().mockResolvedValue(row('x')),
       },
+      productCost: { findUnique: jest.fn(() => Promise.resolve(null)) },
       inventoryTransaction: {
         create: jest.fn(),
         // First call looks for the earlier movement, the next for a duplicate.

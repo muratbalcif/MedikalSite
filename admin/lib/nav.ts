@@ -21,6 +21,14 @@ const STOREFRONT = "Mağaza Yönetimi";
 const PRODUCTS = "Ürün Yönetimi";
 const STOCK = "Stok Yönetimi";
 
+const purchasingItem = (path: string, label: string, permission: string) => ({
+  href: `/purchasing${path}`,
+  label,
+  permission,
+  group: "Satın Alma",
+  notForCashier: true,
+});
+
 const stockItem = (path: string, label: string, permission: string) => ({
   href: `/inventory${path}`,
   label,
@@ -119,6 +127,15 @@ export const NAV_ITEMS: NavItem[] = [
   stockItem("/counts", "Stok Sayımı", "stock.count"),
   stockItem("/critical", "Kritik Stoklar", "stock.read"),
   stockItem("/reports", "Stok Raporları", "stock.report"),
+  purchasingItem("", "Satın Alma Genel Bakış", "purchasing.read"),
+  purchasingItem("/suppliers", "Tedarikçiler", "supplier.read"),
+  purchasingItem("/invoices", "Alış Faturaları", "purchasing.read"),
+  purchasingItem("/invoices/new", "Yeni Alış Faturası", "purchasing.write"),
+  purchasingItem("/returns", "Alış İadeleri", "purchasing.read"),
+  purchasingItem("/payments", "Tedarikçi Ödemeleri", "supplier.read"),
+  purchasingItem("/accounts", "Cari Hesaplar", "supplier.read"),
+  purchasingItem("/statement", "Cari Ekstre", "supplier.read"),
+  purchasingItem("/reports", "Satın Alma Raporları", "supplier.report"),
   { href: "/pricing", label: "Fiyatlandırma", permission: "pricing.read" },
   { href: "/orders", label: "Siparişler", permission: "order.read" },
   { href: "/sales", label: "Satışlar", permission: "sale.read" },

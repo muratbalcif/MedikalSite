@@ -62,6 +62,20 @@ export const inLockOrder = <T extends { productId: string | null }>(
     (a.productId ?? '') < (b.productId ?? '') ? -1 : 1,
   );
 
+/** Cost changes at the fourth decimal; a stock that ends keeps its last average. */
+export function nextAverage(
+  average: Prisma.Decimal,
+  stock: number,
+  delta: number,
+  cost: Prisma.Decimal,
+): Prisma.Decimal {
+  const before = Math.max(stock, 0);
+  const after = before + delta;
+  if (after <= 0) return average;
+  const value = average.mul(before).add(cost.mul(delta));
+  return value.isNegative() ? average : value.div(after).toDecimalPlaces(4);
+}
+
 /** Relation filter: the stock the web store sells. */
 export const WEB_STOCK = {
   where: { warehouse: { isDefault: true } },
@@ -73,7 +87,7 @@ export type MovementOptions = {
   referenceType?: string;
   referenceId?: string;
   documentNumber?: string;
-  unitCost?: number;
+  unitCost?: number | Prisma.Decimal;
   /** Omitted: where the earlier movement of this sale was, or the default. */
   warehouseId?: string;
 };
@@ -589,6 +603,55 @@ export class InventoryService {
     );
   }
 
+  private async averageCost(
+    tx: Prisma.TransactionClient,
+    productId: string,
+  ): Promise<Prisma.Decimal | undefined> {
+    const cost = await tx.productCost.findUnique({ where: { productId } });
+    return cost?.averageCost;
+  }
+
+  /**
+   * Moving weighted average over all warehouses, without VAT. Call it before
+   * the stock change of the same product: the cost row is always locked before
+   * the stock row. A negative delta takes goods back out at their own cost.
+   */
+  async changeCost(
+    tx: Prisma.TransactionClient,
+    productId: string,
+    delta: number,
+    unitCost: number | Prisma.Decimal,
+  ): Promise<void> {
+    const cost = new Prisma.Decimal(unitCost);
+    if (delta > 0) {
+      // The first cost also counts for older pieces, whose cost is unknown.
+      await tx.$executeRaw`
+        INSERT INTO product_costs ("productId", "averageCost", "lastCost", "updatedAt")
+        VALUES (${productId}::uuid, ${cost}, ${cost}, now() AT TIME ZONE 'UTC')
+        ON CONFLICT DO NOTHING`;
+    }
+    await tx.$queryRaw`
+      SELECT 1 FROM product_costs WHERE "productId" = ${productId}::uuid FOR UPDATE`;
+    const current = await tx.productCost.findUnique({ where: { productId } });
+    if (!current) return;
+    const { _sum } = await tx.inventory.aggregate({
+      where: { productId },
+      _sum: { quantity: true },
+    });
+    await tx.productCost.update({
+      where: { productId },
+      data: {
+        averageCost: nextAverage(
+          current.averageCost,
+          _sum.quantity ?? 0,
+          delta,
+          cost,
+        ),
+        ...(delta > 0 ? { lastCost: cost } : {}),
+      },
+    });
+  }
+
   /** Locks the stock row; the caller reads and writes it until commit. */
   async lockForChange(
     tx: Prisma.TransactionClient,
@@ -658,7 +721,11 @@ export class InventoryService {
           quantity,
           previousQuantity: inventory[counts],
           newQuantity: next[counts] ?? inventory[counts],
-          unitCost: options?.unitCost,
+          unitCost:
+            options?.unitCost ??
+            (type === InventoryTransactionType.SALE
+              ? await this.averageCost(tx, inventory.productId)
+              : undefined),
           documentNumber: options?.documentNumber,
           note: options?.note,
           createdBy: options?.createdBy,

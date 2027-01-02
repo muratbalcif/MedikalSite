@@ -163,7 +163,7 @@ export type StockCountDetail = StockCount & {
 };
 
 type Query = Record<string, string | number | undefined>;
-function query(params: Query): string {
+export function query(params: Query): string {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     if (value !== undefined && value !== "") search.set(key, String(value));
@@ -171,7 +171,7 @@ function query(params: Query): string {
   const text = search.toString();
   return text && `?${text}`;
 }
-const send = <T>(path: string, body?: unknown, method = "POST") =>
+export const send = <T>(path: string, body?: unknown, method = "POST") =>
   apiRequest<T>(path, { method: method as "POST", body });
 
 const WAREHOUSES = "/admin/warehouses";

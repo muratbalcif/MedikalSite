@@ -169,6 +169,7 @@ export const INVENTORY_TX_TYPE_LABEL: Record<string, string> = {
   TRANSFER_OUT: "Transfer çıkışı",
   STOCK_COUNT_INCREASE: "Sayım fazlası",
   STOCK_COUNT_DECREASE: "Sayım eksiği",
+  PURCHASE_RETURN: "Tedarikçiye iade / alış iptali",
 };
 
 export const TRANSFER_STATUS_LABEL: Record<string, string> = {
@@ -177,6 +178,28 @@ export const TRANSFER_STATUS_LABEL: Record<string, string> = {
   APPROVED: "Onaylandı",
   COMPLETED: "Tamamlandı",
   CANCELLED: "İptal",
+};
+
+export const PURCHASE_STATUS_LABEL: Record<string, string> = {
+  DRAFT: "Taslak",
+  APPROVED: "Onaylı",
+  CANCELLED: "İptal",
+};
+
+export const SUPPLIER_PAYMENT_LABEL: Record<string, string> = {
+  CASH: "Nakit",
+  HAVALE: "Havale",
+  EFT: "EFT",
+  CREDIT_CARD: "Kredi kartı",
+  OTHER: "Diğer",
+};
+
+export const SUPPLIER_MOVE_LABEL: Record<string, string> = {
+  PURCHASE: "Alış faturası",
+  PAYMENT: "Ödeme",
+  RETURN: "İade faturası",
+  DEBIT_ADJUSTMENT: "Borç düzeltme",
+  CREDIT_ADJUSTMENT: "Alacak düzeltme",
 };
 
 export const COUNT_STATUS_LABEL: Record<string, string> = {

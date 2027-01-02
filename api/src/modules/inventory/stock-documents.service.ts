@@ -134,6 +134,15 @@ export class StockDocumentsService {
         await this.warehouse(tx, dto.warehouseId, sign > 0);
         const names = await this.names(tx, ids);
         for (const line of inLockOrder(dto.items)) {
+          const { unitCost } = line as StockInLineDto;
+          if (unitCost !== undefined) {
+            await this.inventory.changeCost(
+              tx,
+              line.productId,
+              line.quantity,
+              unitCost,
+            );
+          }
           await this.move(
             tx,
             line.productId,
@@ -145,7 +154,7 @@ export class StockDocumentsService {
               warehouseId: dto.warehouseId,
               createdBy: actor.id,
               documentNumber: dto.documentNumber?.trim() || undefined,
-              unitCost: (line as StockInLineDto).unitCost,
+              unitCost,
             },
           );
         }
@@ -764,7 +773,8 @@ export class StockDocumentsService {
 
   // Shared
 
-  private async move(
+  /** Changes stock, or refuses with the name of the product that is short. */
+  async move(
     tx: Prisma.TransactionClient,
     productId: string,
     name: string,
@@ -789,7 +799,7 @@ export class StockDocumentsService {
   }
 
   /** Runs a change, then tells customers about products that are back. */
-  private async tellWaiting(
+  async tellWaiting(
     productIds: string[],
     change: () => Promise<unknown>,
   ): Promise<void> {
@@ -802,7 +812,7 @@ export class StockDocumentsService {
     }
   }
 
-  private async warehouse(
+  async warehouse(
     db: Prisma.TransactionClient,
     id: string,
     mustBeActive: boolean,
