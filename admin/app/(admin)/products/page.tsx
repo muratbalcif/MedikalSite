@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ModulePage } from "@/components/auth/module-page";
+import { BulkEditForm } from "@/components/catalog/bulk-edit-form";
 import { BulkPriceForm } from "@/components/catalog/bulk-price-form";
 import { usePermissions } from "@/hooks/use-permissions";
 import { catalogService, type AdminProduct } from "@/services/admin-api.service";
@@ -17,17 +18,29 @@ export default function ProductsPage() {
   const [activeFilter, setActiveFilter] = useState<"" | "true" | "false">("");
   const [selected, setSelected] = useState<string[]>([]);
 
-  const [pricing, setPricing] = useState(false);
+  const [webFilter, setWebFilter] = useState<"" | "true" | "false">("");
+  const [pageSize, setPageSize] = useState(20);
+  const [panel, setPanel] = useState<"pricing" | "edit" | null>(null);
+  const togglePanel = (name: "pricing" | "edit") =>
+    setPanel((open) => (open === name ? null : name));
 
   const query = useQuery({
-    queryKey: ["admin-products", page, submittedSearch, activeFilter],
+    queryKey: [
+      "admin-products",
+      page,
+      pageSize,
+      submittedSearch,
+      activeFilter,
+      webFilter,
+    ],
     queryFn: () =>
-      catalogService.listProducts(page, 20, {
+      catalogService.listProducts(page, pageSize, {
         search: submittedSearch || undefined,
         active:
           activeFilter === ""
             ? undefined
             : activeFilter === "true",
+        webEnabled: webFilter === "" ? undefined : webFilter === "true",
         sort: "newest",
       }),
   });
@@ -124,6 +137,31 @@ export default function ProductsPage() {
             <option value="true">Aktif</option>
             <option value="false">Pasif</option>
           </select>
+          <select
+            aria-label="Web durumu"
+            value={webFilter}
+            onChange={(e) => {
+              setPage(1);
+              setWebFilter(e.target.value as "" | "true" | "false");
+            }}
+            className="rounded-md border border-slate-300 px-3 py-2 text-sm"
+          >
+            <option value="">Web: tümü</option>
+            <option value="true">Web: yayında</option>
+            <option value="false">Web: taslak</option>
+          </select>
+          <select
+            aria-label="Sayfadaki ürün sayısı"
+            value={pageSize}
+            onChange={(e) => {
+              setPage(1);
+              setPageSize(Number(e.target.value));
+            }}
+            className="rounded-md border border-slate-300 px-3 py-2 text-sm"
+          >
+            <option value={20}>20 ürün</option>
+            <option value={100}>100 ürün</option>
+          </select>
           <button
             type="submit"
             className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
@@ -132,9 +170,16 @@ export default function ProductsPage() {
           </button>
         </form>
 
-        {selected.length > 0 && (can("product.update") || can("pricing.update")) && (
+        {selected.length > 0 && (can("product.update") || can("pricing.update") || can("stock.update")) && (
           <div className="flex flex-wrap gap-2 rounded-lg border border-[#d9e8ef] bg-[#f0f5f8] px-3 py-2 text-sm">
             <span>{selected.length} seçili</span>
+            <button
+              type="button"
+              onClick={() => setSelected([])}
+              className="underline"
+            >
+              Seçimi temizle
+            </button>
             {can("product.update") && (
               <>
                 <button
@@ -156,17 +201,30 @@ export default function ProductsPage() {
             {can("pricing.update") && (
               <button
                 type="button"
-                aria-expanded={pricing}
-                onClick={() => setPricing((open) => !open)}
+                aria-expanded={panel === "pricing"}
+                onClick={() => togglePanel("pricing")}
                 className="underline"
               >
                 Zam / indirim
               </button>
             )}
+            {(can("product.update") || can("stock.update")) && (
+              <button
+                type="button"
+                aria-expanded={panel === "edit"}
+                onClick={() => togglePanel("edit")}
+                className="underline"
+              >
+                Toplu düzenle
+              </button>
+            )}
           </div>
         )}
-        {pricing && selected.length > 0 && can("pricing.update") && (
+        {panel === "pricing" && selected.length > 0 && can("pricing.update") && (
           <BulkPriceForm productIds={selected} />
+        )}
+        {panel === "edit" && selected.length > 0 && (
+          <BulkEditForm productIds={selected} />
         )}
 
         {query.isLoading ? (
@@ -186,9 +244,11 @@ export default function ProductsPage() {
                         items.every((p) => selected.includes(p.id))
                       }
                       onChange={(e) => {
-                        setSelected(
-                          e.target.checked ? items.map((p) => p.id) : [],
-                        );
+                        const ids = items.map((p) => p.id);
+                        setSelected((prev) => {
+                          const others = prev.filter((id) => !ids.includes(id));
+                          return e.target.checked ? [...others, ...ids] : others;
+                        });
                       }}
                     />
                   </th>
@@ -201,6 +261,8 @@ export default function ProductsPage() {
                   <th className="px-3 py-3">Fiyat</th>
                   <th className="px-3 py-3">Stok</th>
                   <th className="px-3 py-3">Durum</th>
+                  <th className="px-3 py-3">POS</th>
+                  <th className="px-3 py-3">Web</th>
                   <th className="px-3 py-3">Güncelleme</th>
                   <th className="px-3 py-3">İşlemler</th>
                 </tr>
@@ -260,6 +322,25 @@ export default function ProductsPage() {
                       >
                         {product.active ? "Aktif" : "Pasif"}
                       </span>
+                    </td>
+                    <td className="px-3 py-2">
+                      {product.posEnabled ? "Açık" : "Kapalı"}
+                    </td>
+                    <td className="px-3 py-2">
+                      {product.webEnabled ? (
+                        <span className="text-emerald-700">Yayında</span>
+                      ) : (
+                        <span className="text-slate-500">Taslak</span>
+                      )}
+                      {product.webMissing?.length ? (
+                        <Link
+                          href={`/products/${product.id}`}
+                          title={`Eksik: ${product.webMissing.join(", ")}`}
+                          className="block whitespace-nowrap text-xs text-amber-800 underline"
+                        >
+                          {product.webMissing.length} eksik bilgi
+                        </Link>
+                      ) : null}
                     </td>
                     <td className="px-3 py-2 text-xs text-slate-500">
                       {new Date(product.updatedAt).toLocaleString("tr-TR")}

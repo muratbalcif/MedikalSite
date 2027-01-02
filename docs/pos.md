@@ -54,9 +54,14 @@ Kısayollar: F2 ürün · F4 müşteri · F6 iskonto · F8/F12 ödeme · **F9 ia
 ### Browser POS (Admin altında)
 
 - URL: `/pos` (fullscreen layout, admin sidebar yok)
+- Android tablet: Chrome'da aynı adres. 840 px ve üstünde arama ile sepet yan yana, altında alt alta durur. Ekran klavyesi yalnız barkod alanına dokununca açılır
 - Rapor / kasa / satış listesi: `/pos/registers`, `/pos/sales`, `/pos/reports` (normal admin layout)
 - Deploy: mevcut Admin container / `deploy-production.yml`
 - Ayrı `pos.furkansogutma.net` **yok**
+
+### Ürün listesi ve çevrimdışı arama
+
+POS aynı ürün tablosunu kullanır; aktif ve POS'a açık her ürün aramada çıkar. Liste açılışta, 5 dakikada bir ve bağlantı gelince cihaza kaydedilir. Eşitleme başarısız olursa 30 saniyede bir yeniden denenir. Müşteri seçilince ve her eşitlemede sepetteki fiyatlar yenilenir. Bağlantı yokken arama bu listeden yapılır. **Satışı tamamlamak bağlantı ister**; fiyat, stok ve satış durumu sunucuda yeniden denetlenir.
 
 ## Admin POS
 
@@ -113,7 +118,8 @@ Kısayollar: F2 ürün · F4 müşteri · F6 iskonto · F8/F12 ödeme · **F9 ia
 | Method | Path | Permission |
 |--------|------|------------|
 | GET | `/api/v1/pos/registers` | `pos.read` |
-| GET | `/api/v1/pos/products/lookup?q=` | `pos.sell` |
+| GET | `/api/v1/pos/products/lookup?q=&categoryId=` | `pos.sell` |
+| GET | `/api/v1/pos/products/catalog?cursor=&limit=` | `pos.sell` |
 | GET | `/api/v1/pos/sales/:id` | `pos.read` |
 | GET | `/api/v1/pos/sales/by-number/:saleNumber` | `pos.read` |
 | POST | `/api/v1/pos/sales` | `pos.sell` |

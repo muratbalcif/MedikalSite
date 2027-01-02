@@ -20,6 +20,7 @@ import {
   CartValidationIssueDto,
   CartValidationResponseDto,
 } from './dto/cart.dto';
+import { isWebVisible } from '../products/product-web';
 
 type CartProductInclude = {
   id: string;
@@ -27,6 +28,7 @@ type CartProductInclude = {
   slug: string;
   sku: string;
   active: boolean;
+  webEnabled: boolean;
   images: Array<{
     id: string;
     url: string;
@@ -175,7 +177,7 @@ export class CartService {
         });
         continue;
       }
-      if (!product.active) {
+      if (!isWebVisible(product)) {
         issues.push({
           productId: item.productId,
           code: 'PRODUCT_INACTIVE',
@@ -328,7 +330,7 @@ export class CartService {
         subtotal,
         availableQuantity,
         available:
-          item.product.active &&
+          isWebVisible(item.product) &&
           item.quantity > 0 &&
           item.quantity <= availableQuantity &&
           price != null,
@@ -361,7 +363,7 @@ export class CartService {
     if (!product) {
       return 'PRODUCT_NOT_FOUND';
     }
-    if (!product.active) {
+    if (!isWebVisible(product)) {
       return 'PRODUCT_INACTIVE';
     }
     if (!Number.isInteger(quantity) || quantity <= 0) {
@@ -400,12 +402,12 @@ export class CartService {
   private async assertProductPurchasable(productId: string): Promise<void> {
     const product = await this.prisma.product.findUnique({
       where: { id: productId },
-      select: { id: true, active: true },
+      select: { id: true, active: true, webEnabled: true },
     });
     if (!product) {
       throw new NotFoundException('Product not found');
     }
-    if (!product.active) {
+    if (!isWebVisible(product)) {
       throw new BadRequestException('Product is inactive');
     }
   }

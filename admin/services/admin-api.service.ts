@@ -10,6 +10,11 @@ export type AdminProduct = {
   description: string | null;
   vatRate: string;
   active: boolean;
+  posEnabled: boolean;
+  webEnabled: boolean;
+  publishedAt: string | null;
+  /** What is missing before the product can be published to the web store. */
+  webMissing?: string[];
   isFeatured?: boolean;
   featuredSortOrder?: number;
   metaTitle?: string | null;
@@ -61,14 +66,44 @@ export type AdminImportJob = {
   errorSummary?: string | null;
   createdBy: string;
   createdAt: string;
+  startedAt?: string | null;
   completedAt?: string | null;
-  rowResults?: Array<{
+  /** Once started: the first rows that were not imported. */
+  errorRows?: Array<{
     rowNumber: number;
     sku: string | null;
+    name: string;
     status: string;
     errors: string[];
   }>;
+  summary?: {
+    created: number;
+    updated: number;
+    skipped: number;
+    /** Includes `invalid`, the rows refused by the check. */
+    failed: number;
+    invalid: number;
+    waiting: number;
+  };
 };
+
+export type ImportUnmatched = Record<
+  "brands" | "categories",
+  Array<{ key: string; name: string; rows: number }>
+>;
+
+export type ProductImportOptions = {
+  existing: "update" | "skip";
+  brandMap: Record<string, string>;
+  categoryMap: Record<string, string>;
+};
+
+export type WebPublishResult = {
+  updated: number;
+  skipped: Array<{ id: string; name: string; sku: string; missing: string[] }>;
+};
+
+export type StockOperation = "SET" | "INCREASE" | "DECREASE";
 
 export type AdminAuditLog = {
   id: string;
@@ -232,7 +267,12 @@ export const catalogService = {
   listProducts(
     page = 1,
     limit = 20,
-    params?: { search?: string; active?: boolean; sort?: string },
+    params?: {
+      search?: string;
+      active?: boolean;
+      webEnabled?: boolean;
+      sort?: string;
+    },
   ) {
     const query = new URLSearchParams({
       page: String(page),
@@ -240,6 +280,8 @@ export const catalogService = {
     });
     if (params?.search) query.set("search", params.search);
     if (params?.active !== undefined) query.set("active", String(params.active));
+    if (params?.webEnabled !== undefined)
+      query.set("webEnabled", String(params.webEnabled));
     if (params?.sort) query.set("sort", params.sort);
     return apiRequest<PaginatedResponse<AdminProduct>>(
       `/admin/products?${query.toString()}`,
@@ -269,6 +311,24 @@ export const catalogService = {
     return apiRequest<{ updated: number }>("/admin/products/bulk-status", {
       method: "POST",
       body: { productIds, active },
+    });
+  },
+  bulkWeb(productIds: string[], webEnabled: boolean) {
+    return apiRequest<WebPublishResult>("/admin/products/bulk-web", {
+      method: "POST",
+      body: { productIds, webEnabled },
+    });
+  },
+  bulkEdit(body: {
+    productIds: string[];
+    categoryId?: string;
+    brandId?: string;
+    posEnabled?: boolean;
+    seo?: { title?: string; description?: string; overwrite?: boolean };
+  }) {
+    return apiRequest<{ updated: number }>("/admin/products/bulk-edit", {
+      method: "POST",
+      body,
     });
   },
   presignUpload(body: {
@@ -510,10 +570,10 @@ export const importsService = {
   get(id: string) {
     return apiRequest<AdminImportJob>(`/admin/imports/${id}`);
   },
-  previewProducts(file: File, mode = "upsert") {
+  previewProducts(file: File, options: ProductImportOptions) {
     const form = new FormData();
     form.append("file", file);
-    form.append("mode", mode);
+    form.append("options", JSON.stringify(options));
     return apiRequest<AdminImportJob>("/admin/imports/products/preview", {
       method: "POST",
       body: form,
@@ -540,10 +600,10 @@ export const importsService = {
       body: form,
     });
   },
-  errorsCsvUrl(id: string) {
+  errorsXlsxUrl(id: string) {
     const base =
       process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:3000/api/v1";
-    return `${base}/admin/imports/${id}/errors.csv`;
+    return `${base}/admin/imports/${id}/errors.xlsx`;
   },
 };
 
@@ -670,6 +730,17 @@ export const inventoryService = {
       method: "POST",
       body: { quantity, note },
     });
+  },
+  bulk(body: {
+    productIds: string[];
+    operation: StockOperation;
+    quantity: number;
+    note?: string;
+  }) {
+    return apiRequest<{ updated: number; failed: Array<{ productId: string }> }>(
+      "/admin/inventory/bulk",
+      { method: "POST", body },
+    );
   },
 };
 

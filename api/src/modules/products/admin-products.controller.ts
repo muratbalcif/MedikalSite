@@ -26,12 +26,15 @@ import { JwtAccessGuard } from '../auth/guards/jwt-access.guard';
 import { AuthenticatedUser } from '../auth/types/authenticated-user.type';
 import { AdminProductQueryDto } from './dto/product-query.dto';
 import {
+  BulkProductWebResultDto,
   ProductDetailDto,
   ProductImageResponseDto,
   ProductListItemDto,
 } from './dto/product-response.dto';
 import {
+  BulkEditProductsDto,
   BulkProductStatusDto,
+  BulkProductWebDto,
   CreateProductDto,
   RegisterProductImageDto,
   ReorderImagesDto,
@@ -63,6 +66,27 @@ export class AdminProductsController {
     @Req() request: Request & { user: AuthenticatedUser },
   ) {
     return this.productsService.bulkSetActive(dto, request.user.id);
+  }
+
+  @Post('bulk-web')
+  @Permissions('product.update')
+  @ApiOperation({ summary: 'Publish products to the web store or unpublish' })
+  @ApiOkResponse({ type: BulkProductWebResultDto })
+  bulkWeb(
+    @Body() dto: BulkProductWebDto,
+    @Req() request: Request & { user: AuthenticatedUser },
+  ): Promise<BulkProductWebResultDto> {
+    return this.productsService.bulkSetWeb(dto, request.user.id);
+  }
+
+  @Post('bulk-edit')
+  @Permissions('product.update')
+  @ApiOperation({ summary: 'Bulk change brand, category, POS state or SEO' })
+  bulkEdit(
+    @Body() dto: BulkEditProductsDto,
+    @Req() request: Request & { user: AuthenticatedUser },
+  ): Promise<{ updated: number }> {
+    return this.productsService.bulkEdit(dto, request.user.id);
   }
 
   @Post(':id/featured')

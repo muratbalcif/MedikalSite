@@ -25,6 +25,8 @@ import { JwtAccessGuard } from '../auth/guards/jwt-access.guard';
 import { AuthenticatedUser } from '../auth/types/authenticated-user.type';
 import {
   CreatePosSaleDto,
+  PosCatalogPageDto,
+  PosCatalogQueryDto,
   PosProductLookupDto,
   PosProductLookupQueryDto,
   PosRegisterDto,
@@ -60,9 +62,20 @@ export class PosController {
   @ApiOkResponse({ type: [PosProductLookupDto] })
   lookup(
     @Query() query: PosProductLookupQueryDto,
-    @Query('customerId') customerId?: string,
   ): Promise<PosProductLookupDto[]> {
-    return this.posService.lookupProduct(query.q, customerId);
+    return this.posService.lookupProduct(
+      query.q,
+      query.customerId,
+      query.categoryId,
+    );
+  }
+
+  @Get('products/catalog')
+  @Permissions('pos.sell')
+  @ApiOperation({ summary: 'Çevrimdışı ürün listesi için tüm POS ürünleri' })
+  @ApiOkResponse({ type: PosCatalogPageDto })
+  catalog(@Query() query: PosCatalogQueryDto): Promise<PosCatalogPageDto> {
+    return this.posService.catalog(query);
   }
 
   @Get('sales/by-number/:saleNumber')

@@ -8,6 +8,7 @@ import {
   FavoriteCheckResponseDto,
   FavoriteResponseDto,
 } from './dto/favorite.dto';
+import { isWebVisible } from '../products/product-web';
 
 @Injectable()
 export class FavoritesService {
@@ -31,12 +32,12 @@ export class FavoritesService {
   async add(userId: string, productId: string): Promise<FavoriteResponseDto> {
     const product = await this.prisma.product.findUnique({
       where: { id: productId },
-      select: { id: true, active: true },
+      select: { id: true, active: true, webEnabled: true },
     });
     if (!product) {
       throw new NotFoundException('Product not found');
     }
-    if (!product.active) {
+    if (!isWebVisible(product)) {
       throw new BadRequestException('Only active products can be favorited');
     }
 

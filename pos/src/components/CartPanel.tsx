@@ -73,7 +73,7 @@ export function CartPanel({
                       <div className="flex items-center justify-center gap-1">
                         <button
                           type="button"
-                          className="h-8 w-8 rounded-lg border border-slate-300 font-bold"
+                          className="h-8 w-8 rounded-lg border border-slate-300 font-bold pointer-coarse:h-11 pointer-coarse:w-11"
                           onClick={(e) => {
                             e.stopPropagation();
                             onDec(line.productId);
@@ -86,7 +86,7 @@ export function CartPanel({
                         </span>
                         <button
                           type="button"
-                          className="h-8 w-8 rounded-lg border border-slate-300 font-bold"
+                          className="h-8 w-8 rounded-lg border border-slate-300 font-bold pointer-coarse:h-11 pointer-coarse:w-11"
                           onClick={(e) => {
                             e.stopPropagation();
                             onInc(line.productId);
@@ -105,7 +105,7 @@ export function CartPanel({
                     <td className="px-2 py-3">
                       <button
                         type="button"
-                        className="text-xs font-medium text-[var(--error)]"
+                        className="text-xs font-medium text-[var(--error)] pointer-coarse:h-11 pointer-coarse:w-11"
                         onClick={(e) => {
                           e.stopPropagation();
                           onRemove(line.productId);

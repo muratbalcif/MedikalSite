@@ -99,6 +99,7 @@ describe('Campaigns, Banners & Notifications (e2e)', () => {
         brandId: brand.id,
         categoryId: category.id,
         vatRate: 20,
+        webEnabled: true,
         inventory: {
           create: { quantity: 0, reservedQuantity: 0, minimumQuantity: 0 },
         },

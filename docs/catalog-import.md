@@ -6,7 +6,7 @@ Tedarikçiden veya izinle alınmış bir CSV/XLSX dosyasını ürün adayına ç
 
 1. Dosya yüklenir: `external_product_imports` tablosuna aday kaydı düşer.
 2. Aday aktarılır: **pasif, fiyatsız, 0 stoklu** ürün oluşur. Eksik marka ve alt kategoriler gizli olarak açılır.
-3. Yönetici fiyat ve stok girip onaylar: ürün yayına çıkar.
+3. Yönetici fiyat ve stok girip onaylar: ürün POS'ta satışa açılır. Web mağazasında taslak kalır; ürün ekranından ayrıca yayınlanır.
 
 Mevcut ürünlere yazılmaz. Ürün kodu, barkod ya da marka + ad eşleşirse kayıt "Yinelenen" olur. Kaynak fiyatı yalnız `referencePrice` alanında durur; açıklama ve görsel yalnız `rawData` içindedir, ürüne kopyalanmaz.
 

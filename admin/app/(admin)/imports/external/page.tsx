@@ -129,8 +129,9 @@ function ExternalProducts() {
           Kaynak Katalogdan Aktarım
         </h2>
         <p className="text-sm text-slate-500">
-          Ürünler pasif, fiyatsız ve stoksuz açılır. Siz fiyat verip onaylayana
-          kadar mağazada görünmez. Kaynak fiyatı yalnızca bilgi içindir.
+          Ürünler pasif, fiyatsız ve stoksuz açılır. Fiyat verip onayladığınızda
+          POS’ta satışa açılır; web mağazası için ürün sayfasından yayınlayın.
+          Kaynak fiyatı yalnızca bilgi içindir.
         </p>
       </div>
 
@@ -340,7 +341,7 @@ function ExternalProducts() {
                     >
                       {row.importedProduct?.active &&
                       row.importStatus === "IMPORTED"
-                        ? "Yayında"
+                        ? "Satışta"
                         : STATUS[row.importStatus].label}
                     </span>
                     {row.statusReason ? (

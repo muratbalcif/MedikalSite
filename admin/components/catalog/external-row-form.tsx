@@ -103,7 +103,7 @@ export function ExternalRowForm({
       {hidden.length ? (
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" name="publishCatalog" required />
-          {hidden.join(" ve ")} şu an gizli; ürünle birlikte yayına al
+          {hidden.join(" ve ")} şu an gizli; ürünle birlikte görünür yap
         </label>
       ) : null}
       {save.error ? (
@@ -118,7 +118,7 @@ export function ExternalRowForm({
         {save.isPending
           ? "Kaydediliyor…"
           : product
-            ? "Onayla ve yayına al"
+            ? "Onayla ve satışa aç"
             : "Kaydet"}
       </button>
     </form>

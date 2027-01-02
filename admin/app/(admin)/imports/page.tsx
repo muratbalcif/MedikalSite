@@ -33,6 +33,12 @@ const IMPORT_CARDS = [
   },
 ] as const;
 
+const JOB_PAGE: Record<string, string> = {
+  PRODUCTS: "/imports/products",
+  PRICES: "/imports/prices",
+  STOCK: "/imports/stock",
+};
+
 export default function ImportsHubPage() {
   const history = useQuery({
     queryKey: ["admin-imports"],
@@ -90,7 +96,18 @@ export default function ImportsHubPage() {
               <tbody>
                 {(history.data?.items ?? []).map((job) => (
                   <tr key={job.id} className="border-t">
-                    <td className="px-3 py-2">{job.filename}</td>
+                    <td className="px-3 py-2">
+                      {JOB_PAGE[job.type] ? (
+                        <Link
+                          href={`${JOB_PAGE[job.type]}?job=${job.id}`}
+                          className="text-[#1b6b8f] underline"
+                        >
+                          {job.filename}
+                        </Link>
+                      ) : (
+                        job.filename
+                      )}
+                    </td>
                     <td className="px-3 py-2">{importJobTypeLabel(job.type)}</td>
                     <td className="px-3 py-2">{importJobStatusLabel(job.status)}</td>
                     <td className="px-3 py-2">

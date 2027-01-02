@@ -1,6 +1,18 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsInt, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import {
+  ArrayMaxSize,
+  ArrayNotEmpty,
+  IsArray,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
 
 export class StockQuantityDto {
   @ApiProperty({ example: 10, minimum: 1 })
@@ -112,4 +124,37 @@ export class PublicStockDto {
 
   @ApiProperty()
   quantity!: number;
+}
+
+export class BulkStockDto {
+  @ApiProperty({ type: [String] })
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(500)
+  @IsUUID('4', { each: true })
+  productIds!: string[];
+
+  @ApiProperty({ enum: ['SET', 'INCREASE', 'DECREASE'] })
+  @IsIn(['SET', 'INCREASE', 'DECREASE'])
+  operation!: 'SET' | 'INCREASE' | 'DECREASE';
+
+  @ApiProperty({ example: 10 })
+  @IsInt()
+  @Min(0)
+  @Max(1_000_000)
+  quantity!: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  note?: string;
+}
+
+export class BulkStockResultDto {
+  @ApiProperty()
+  updated!: number;
+
+  @ApiProperty({ description: 'Products whose stock could not be changed' })
+  failed!: { productId: string; message: string }[];
 }

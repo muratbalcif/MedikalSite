@@ -46,6 +46,13 @@ export interface PosProductLookup {
   availableStock: number;
   /** Missing while the API is older than this client. */
   brand?: string | null;
+  /** Missing while the API is older than this client. */
+  category?: { id: string; name: string } | null;
+}
+
+export interface PosCatalogPage {
+  items: PosProductLookup[];
+  nextCursor: string | null;
 }
 
 export interface PosPerson {

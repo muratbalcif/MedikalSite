@@ -151,7 +151,7 @@ export const IMPORT_JOB_STATUS_LABEL: Record<string, string> = {
   READY: "Hazır",
   PROCESSING: "İşleniyor",
   COMPLETED: "Tamamlandı",
-  PARTIAL: "Kısmi",
+  PARTIAL: "Kısmen tamamlandı",
   FAILED: "Başarısız",
 };
 

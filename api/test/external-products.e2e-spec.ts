@@ -129,6 +129,7 @@ describe('External product import (e2e)', () => {
         brandId: brand.id,
         categoryId: category.id,
         vatRate: 10,
+        webEnabled: true,
         prices: { create: { type: 'RETAIL', price: 99 } },
         inventory: { create: { quantity: 7 } },
       },
@@ -231,7 +232,9 @@ describe('External product import (e2e)', () => {
     expect(product.active).toBe(true);
     expect(product.prices.map((p) => p.price.toFixed(2))).toEqual(['149.90']);
     expect(product.inventory?.quantity).toBe(5);
-    await http().get(`/api/v1/products/${product.slug}`).expect(200);
+    // Approval opens it for the POS; the web store needs its own publishing.
+    expect(product).toMatchObject({ posEnabled: true, webEnabled: false });
+    await http().get(`/api/v1/products/${product.slug}`).expect(404);
     await approve({ price: '1.00', stock: 0, publishCatalog: true }).expect(
       409,
     );

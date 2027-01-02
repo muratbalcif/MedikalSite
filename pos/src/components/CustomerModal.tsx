@@ -150,9 +150,9 @@ export function ModalShell({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-100"
+            className="rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-100 pointer-coarse:min-h-11"
           >
-            ESC
+            Kapat (ESC)
           </button>
         </div>
         {children}

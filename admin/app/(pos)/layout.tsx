@@ -27,7 +27,7 @@ export default function PosSellLayout({ children }: { children: ReactNode }) {
 
   return (
     <RequireAuth>
-      <div className="pos-shell flex min-h-screen min-w-[1366px] flex-col bg-[var(--pos-bg,#f8fafc)] text-[var(--pos-text,#0f172a)]">
+      <div className="pos-shell flex min-h-dvh flex-col bg-[var(--pos-bg,#f8fafc)] text-[var(--pos-text,#0f172a)]">
         {children}
       </div>
     </RequireAuth>

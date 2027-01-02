@@ -23,18 +23,27 @@ import {
   PublicProductQueryDto,
 } from './dto/product-query.dto';
 import {
+  BulkProductWebResultDto,
   ProductDetailDto,
   ProductImageResponseDto,
   ProductListItemDto,
 } from './dto/product-response.dto';
 import {
+  BulkEditProductsDto,
   BulkProductStatusDto,
+  BulkProductWebDto,
   CreateProductDto,
   RegisterProductImageDto,
   ReorderImagesDto,
   UpdateProductDto,
 } from './dto/product.dto';
 import { sanitizeProductHtml } from './product-html.sanitize';
+import {
+  WEB_VISIBLE,
+  defaultSeo,
+  fillSeoTemplate,
+  missingForWeb,
+} from './product-web';
 
 const productListInclude = {
   brand: true,
@@ -154,6 +163,9 @@ export class ProductsService {
       description: product.description,
       vatRate: product.vatRate.toFixed(2),
       active: product.active,
+      posEnabled: product.posEnabled,
+      webEnabled: product.webEnabled,
+      publishedAt: product.publishedAt?.toISOString() ?? null,
       isFeatured: product.isFeatured,
       metaTitle: product.metaTitle,
       metaDescription: product.metaDescription,
@@ -170,6 +182,7 @@ export class ProductsService {
         id: product.category.id,
         name: product.category.name,
         slug: product.category.slug,
+        active: product.category.active,
       },
       images: product.images.map((image) => this.toImageResponse(image)),
       price,
@@ -258,7 +271,7 @@ export class ProductsService {
     return this.findMany(
       {
         ...query,
-        active: true,
+        ...WEB_VISIBLE,
       },
       viewer,
     );
@@ -269,7 +282,7 @@ export class ProductsService {
     viewer: ProductViewerContext = {},
   ): Promise<ProductListItemDto[]> {
     const products = await this.prisma.product.findMany({
-      where: { active: true, isFeatured: true },
+      where: { ...WEB_VISIBLE, isFeatured: true },
       include: productListInclude,
       orderBy: [{ featuredSortOrder: 'asc' }, { updatedAt: 'desc' }],
       take: limit,
@@ -320,7 +333,7 @@ export class ProductsService {
       {
         page: 1,
         limit,
-        active: true,
+        ...WEB_VISIBLE,
         sort: ProductSort.BEST_SELLING,
       },
       viewer,
@@ -336,7 +349,7 @@ export class ProductsService {
       {
         page: 1,
         limit,
-        active: true,
+        ...WEB_VISIBLE,
         onCampaign: true,
         sort: ProductSort.NEWEST,
       },
@@ -362,7 +375,7 @@ export class ProductsService {
         {
           page: 1,
           limit,
-          active: true,
+          ...WEB_VISIBLE,
           category: query.categorySlug,
           brand: query.brandSlug,
           sort:
@@ -388,7 +401,7 @@ export class ProductsService {
         },
       },
     };
-    const where: Prisma.ProductWhereInput = { active: true };
+    const where: Prisma.ProductWhereInput = { ...WEB_VISIBLE };
     if (source === 'MANUAL') where.id = { in: query.productIds };
     if (source === 'CAMPAIGN') Object.assign(where, inActiveCampaign);
     if (source === 'DISCOUNTED') {
@@ -451,7 +464,7 @@ export class ProductsService {
       {
         ...query,
         category: categorySlug,
-        active: true,
+        ...WEB_VISIBLE,
       },
       viewer,
     );
@@ -466,7 +479,7 @@ export class ProductsService {
         page: query.page,
         limit: query.limit,
         search: query.q,
-        active: true,
+        ...WEB_VISIBLE,
         sort: ProductSort.NEWEST,
       },
       viewer,
@@ -478,7 +491,7 @@ export class ProductsService {
     viewer: ProductViewerContext = {},
   ): Promise<ProductDetailDto> {
     const product = await this.prisma.product.findFirst({
-      where: { slug, active: true },
+      where: { slug, ...WEB_VISIBLE },
       include: productDetailInclude,
     });
     if (!product) {
@@ -496,7 +509,7 @@ export class ProductsService {
     viewer: ProductViewerContext = {},
   ): Promise<ProductListItemDto[]> {
     const current = await this.prisma.product.findFirst({
-      where: { slug, active: true },
+      where: { slug, ...WEB_VISIBLE },
       select: { id: true, categoryId: true, brandId: true },
     });
     if (!current) {
@@ -505,7 +518,7 @@ export class ProductsService {
 
     const related = await this.prisma.product.findMany({
       where: {
-        active: true,
+        ...WEB_VISIBLE,
         id: { not: current.id },
         OR: [{ categoryId: current.categoryId }, { brandId: current.brandId }],
       },
@@ -520,7 +533,9 @@ export class ProductsService {
   async findAllAdmin(
     query: AdminProductQueryDto,
   ): Promise<PaginatedResponseDto<ProductListItemDto>> {
-    return this.findMany(query);
+    const page = await this.findMany(query);
+    for (const item of page.items) item.webMissing = missingForWeb(item);
+    return page;
   }
 
   async findAdminById(id: string): Promise<ProductDetailDto> {
@@ -532,7 +547,8 @@ export class ProductsService {
       throw new NotFoundException('Product not found');
     }
     const price = await this.priceService.resolvePrice(product.id);
-    return this.toDetail(product, { price });
+    const detail = this.toDetail(product, { price });
+    return { ...detail, webMissing: missingForWeb(detail) };
   }
 
   async create(
@@ -560,6 +576,7 @@ export class ProductsService {
           categoryId: dto.categoryId,
           vatRate: new Prisma.Decimal(dto.vatRate),
           active: dto.active ?? true,
+          posEnabled: dto.posEnabled,
           images: dto.images
             ? {
                 create: dto.images.map((image) => ({
@@ -685,6 +702,7 @@ export class ProductsService {
               ? undefined
               : new Prisma.Decimal(dto.vatRate),
           active: dto.active,
+          posEnabled: dto.posEnabled,
           images: dto.images
             ? {
                 create: dto.images.map((image) => ({
@@ -799,6 +817,125 @@ export class ProductsService {
       },
     });
     return { updated: result.count };
+  }
+
+  /**
+   * Shows products in the web store or takes them out. Products with missing
+   * information are left as they are and reported.
+   */
+  async bulkSetWeb(
+    dto: BulkProductWebDto,
+    adminUserId: string,
+  ): Promise<BulkProductWebResultDto> {
+    const products = await this.prisma.product.findMany({
+      where: { id: { in: dto.productIds } },
+      include: productListInclude,
+      orderBy: { name: 'asc' },
+    });
+    const skipped: BulkProductWebResultDto['skipped'] = [];
+    let ids = products.map((product) => product.id);
+    if (dto.webEnabled) {
+      const prices = await this.priceService.resolvePricesForProducts(ids);
+      for (const product of products) {
+        const missing = missingForWeb({
+          ...product,
+          price: prices.get(product.id),
+        });
+        if (missing.length) {
+          const { id, name, sku } = product;
+          skipped.push({ id, name, sku, missing });
+        }
+      }
+      const blocked = new Set(skipped.map((item) => item.id));
+      ids = ids.filter((id) => !blocked.has(id));
+    }
+    const { count } = await this.prisma.product.updateMany({
+      where: { id: { in: ids }, webEnabled: !dto.webEnabled },
+      data: dto.webEnabled
+        ? { webEnabled: true, publishedAt: new Date() }
+        : { webEnabled: false },
+    });
+    if (count > 0) {
+      await this.audit.log({
+        adminUserId,
+        action: dto.webEnabled ? 'PRODUCT_PUBLISHED' : 'PRODUCT_UNPUBLISHED',
+        entityType: 'Product',
+        metadata: { productIds: ids, updated: count },
+      });
+    }
+    return { updated: count, skipped };
+  }
+
+  /** Same brand, category, POS state or SEO texts for many products at once. */
+  async bulkEdit(
+    dto: BulkEditProductsDto,
+    adminUserId: string,
+  ): Promise<{ updated: number }> {
+    const { productIds, brandId, categoryId, posEnabled, seo } = dto;
+    if (!brandId && !categoryId && posEnabled === undefined && !seo) {
+      throw new BadRequestException('Değiştirilecek alan seçin');
+    }
+    if (
+      (brandId &&
+        !(await this.prisma.brand.findUnique({ where: { id: brandId } }))) ||
+      (categoryId &&
+        !(await this.prisma.category.findUnique({ where: { id: categoryId } })))
+    ) {
+      throw new BadRequestException('Marka veya kategori bulunamadı');
+    }
+
+    const updated = await this.prisma.$transaction(
+      async (tx) => {
+        const { count } = await tx.product.updateMany({
+          where: { id: { in: productIds } },
+          data: { brandId, categoryId, posEnabled },
+        });
+        if (seo) {
+          const products = await tx.product.findMany({
+            where: { id: { in: productIds } },
+            include: { brand: true, category: true },
+          });
+          const rows = products.map((product) => {
+            const source = {
+              ...product,
+              brand: product.brand.name,
+              category: product.category.name,
+            };
+            const auto = defaultSeo(source);
+            const title = seo.title
+              ? fillSeoTemplate(seo.title, source, 200)
+              : auto.metaTitle;
+            const description = seo.description
+              ? fillSeoTemplate(seo.description, source, 500)
+              : auto.metaDescription;
+            return {
+              id: product.id,
+              title: (!seo.overwrite && product.metaTitle) || title,
+              description:
+                (!seo.overwrite && product.metaDescription) || description,
+            };
+          });
+          await tx.$executeRaw`
+            UPDATE "products" AS p
+            SET "metaTitle" = v.title, "metaDescription" = v.description
+            FROM unnest(
+              ${rows.map((row) => row.id)}::uuid[],
+              ${rows.map((row) => row.title)}::text[],
+              ${rows.map((row) => row.description)}::text[]
+            ) AS v(id, title, description)
+            WHERE p."id" = v.id`;
+        }
+        return count;
+      },
+      { timeout: 30_000 },
+    );
+    await this.audit.log({
+      adminUserId,
+      action: 'PRODUCTS_BULK_EDITED',
+      entityType: 'Product',
+      metadata: { ...dto, updated },
+    });
+    return { updated };
   }
 
   async registerImage(
@@ -971,6 +1108,9 @@ export class ProductsService {
 
     if (query.active !== undefined) {
       where.active = query.active;
+    }
+    if (query.webEnabled !== undefined) {
+      where.webEnabled = query.webEnabled;
     }
 
     if (query.category) {

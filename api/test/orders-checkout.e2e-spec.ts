@@ -128,6 +128,7 @@ describe('Orders & Checkout (e2e)', () => {
         brandId: brand.id,
         categoryId: category.id,
         vatRate: 20,
+        webEnabled: true,
         inventory: {
           create: {
             quantity: 5,

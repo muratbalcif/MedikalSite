@@ -274,14 +274,14 @@ describe('ProductsService', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it('enforces active=true for public listing', async () => {
+  it('shows only active, published products in the public listing', async () => {
     prisma.product.count.mockResolvedValue(0);
     prisma.product.findMany.mockResolvedValue([]);
 
     await service.findPublic({ page: 1, limit: 20, sort: ProductSort.NEWEST });
 
     expect(prisma.product.count).toHaveBeenCalledWith({
-      where: { active: true },
+      where: { active: true, webEnabled: true },
     });
   });
 

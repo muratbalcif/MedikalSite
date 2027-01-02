@@ -11,6 +11,7 @@ import {
   OrderIssueDto,
   OrderTotalsDto,
 } from './dto/order.dto';
+import { isWebVisible } from '../products/product-web';
 
 export type CartLineForCheckout = {
   productId: string;
@@ -20,6 +21,7 @@ export type CartLineForCheckout = {
     name: string;
     sku: string;
     active: boolean;
+    webEnabled: boolean;
     vatRate: Prisma.Decimal;
   } | null;
 };
@@ -73,7 +75,7 @@ export function calculateCheckoutLines(input: {
       });
       continue;
     }
-    if (!item.product.active) {
+    if (!isWebVisible(item.product)) {
       issues.push({
         code: 'PRODUCT_INACTIVE',
         productId: item.productId,

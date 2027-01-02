@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  Body,
   Controller,
   Get,
   Header,
@@ -8,6 +9,7 @@ import {
   Post,
   Query,
   Req,
+  StreamableFile,
   UploadedFile,
   UseGuards,
   UseInterceptors,
@@ -33,6 +35,7 @@ import { PermissionsGuard } from '../admin/guards/permissions.guard';
 import { JwtAccessGuard } from '../auth/guards/jwt-access.guard';
 import { AuthenticatedUser } from '../auth/types/authenticated-user.type';
 import { ImportsService } from './imports.service';
+import { parseImportOptions } from './product-import';
 import { spreadsheetFileFilter } from './spreadsheet-guard';
 
 class ImportListQueryDto {
@@ -87,8 +90,21 @@ export class AdminImportsController {
   @Header('Content-Type', 'text/csv; charset=utf-8')
   @Header('Content-Disposition', 'attachment; filename="import-errors.csv"')
   async errorsCsv(@Param('id', ParseUUIDPipe) id: string): Promise<string> {
-    const job = await this.importsService.getJob(id);
-    return this.importsService.exportErrorsCsv(job);
+    await this.importsService.getJob(id);
+    return this.importsService.exportErrorsCsv(id);
+  }
+
+  @Get(':id/errors.xlsx')
+  @Permissions('import.read')
+  @ApiOperation({ summary: 'Failed rows with their data and reasons' })
+  async errorsXlsx(
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<StreamableFile> {
+    await this.importsService.getJob(id);
+    return new StreamableFile(await this.importsService.exportErrorsXlsx(id), {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      disposition: 'attachment; filename="aktarim-hatalari.xlsx"',
+    });
   }
 
   @Post('products/preview')
@@ -97,7 +113,14 @@ export class AdminImportsController {
   @ApiBody({
     schema: {
       type: 'object',
-      properties: { file: { type: 'string', format: 'binary' } },
+      properties: {
+        file: { type: 'string', format: 'binary' },
+        options: {
+          type: 'string',
+          description:
+            'JSON: {"existing":"update|skip","brandMap":{name key: id},"categoryMap":{...}}',
+        },
+      },
     },
   })
   @UseInterceptors(
@@ -112,6 +135,7 @@ export class AdminImportsController {
   })
   previewProducts(
     @UploadedFile() file: Express.Multer.File,
+    @Body('options') options: unknown,
     @Req() request: Request & { user: AuthenticatedUser },
   ) {
     if (!file?.buffer) {
@@ -121,6 +145,7 @@ export class AdminImportsController {
       adminUserId: request.user.id,
       filename: file.originalname,
       buffer: file.buffer,
+      options: parseImportOptions(options),
     });
   }
 

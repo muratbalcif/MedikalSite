@@ -125,13 +125,40 @@ export class CreatePosSaleDto {
 }
 
 export class PosProductLookupQueryDto {
-  @ApiProperty({
-    description: 'Barcode, SKU, or product name (exact barcode preferred)',
+  @ApiPropertyOptional({
+    description:
+      'Barcode, SKU, or product name (exact barcode preferred). Optional with categoryId.',
     example: '8691234567890',
   })
+  @IsOptional()
   @IsString()
   @MaxLength(120)
-  q!: string;
+  q?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  categoryId?: string;
+
+  @ApiPropertyOptional({ format: 'uuid', description: 'Uses their prices' })
+  @IsOptional()
+  @IsUUID()
+  customerId?: string;
+}
+
+export class PosCatalogQueryDto {
+  @ApiPropertyOptional({ description: 'nextCursor of the previous page' })
+  @IsOptional()
+  @IsUUID()
+  cursor?: string;
+
+  @ApiPropertyOptional({ default: 1000, maximum: 1000 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(1000)
+  limit: number = 1000;
 }
 
 export class PosPersonDto {
@@ -316,6 +343,14 @@ export class PosSaleResponseDto {
   account!: PosAccountSnapshotDto | null;
 }
 
+export class PosProductCategoryDto {
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty()
+  name!: string;
+}
+
 export class PosProductLookupDto {
   @ApiProperty()
   id!: string;
@@ -343,4 +378,15 @@ export class PosProductLookupDto {
 
   @ApiProperty({ description: 'Brand name, for shelf labels' })
   brand!: string;
+
+  @ApiProperty({ type: PosProductCategoryDto })
+  category!: PosProductCategoryDto;
+}
+
+export class PosCatalogPageDto {
+  @ApiProperty({ type: [PosProductLookupDto] })
+  items!: PosProductLookupDto[];
+
+  @ApiPropertyOptional({ nullable: true, description: 'Null on the last page' })
+  nextCursor!: string | null;
 }

@@ -47,7 +47,7 @@ export default function AdminPosSellPage() {
 
   if (!registerId) {
     return (
-      <div className="flex h-screen flex-1 flex-col">
+      <div className="flex h-dvh flex-col">
         <RegisterSelectPage
           user={posUser}
           windowsDownloadHref="/pos/download"
@@ -61,7 +61,7 @@ export default function AdminPosSellPage() {
   }
 
   return (
-    <div className="flex h-screen flex-1 flex-col">
+    <div className="flex h-dvh flex-col">
       <PosPage user={posUser} onLogout={() => void handleLogout()} />
     </div>
   );

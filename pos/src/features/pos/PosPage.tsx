@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { canDiscount, canRefund } from "../../api/permissions";
 import { friendlyErrorMessage } from "../../api/http";
 import { createSale, lookupProducts } from "../../api/pos";
 import { BarcodeInput } from "../../components/BarcodeInput";
 import { CartPanel } from "../../components/CartPanel";
+import { CatalogStatus } from "../../components/CatalogStatus";
 import { CustomerModal } from "../../components/CustomerModal";
 import { DiscountModal } from "../../components/DiscountModal";
 import { PaymentModal } from "../../components/PaymentModal";
@@ -13,6 +14,7 @@ import { ProductSearch } from "../../components/ProductSearch";
 import { ReturnModal } from "../../components/ReturnModal";
 import { SaleSuccessModal } from "../../components/SaleSuccessModal";
 import { Toast } from "../../components/Toast";
+import { searchProducts, useCatalogStore } from "../../store/catalog-store";
 import { usePosStore } from "../../store/pos-store";
 import type { AuthUser, PosProductLookup, PosSale } from "../../types/api";
 import { createIdempotencyKey } from "../../utils/idempotency";
@@ -28,6 +30,7 @@ export function PosPage({
   /** Set only in the desktop app, which can reach the label printer. */
   onOpenLabels?: () => void;
 }) {
+  const queryClient = useQueryClient();
   const barcodeRef = useRef<HTMLInputElement>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [customerOpen, setCustomerOpen] = useState(false);
@@ -64,8 +67,33 @@ export function PosPage({
     focusBarcode();
   }, [focusBarcode]);
 
+  const customerId = customer?.id;
+  const syncedAt = useCatalogStore((s) => s.syncedAt);
+  const refreshCart = useCallback(async () => {
+    const skus = usePosStore.getState().cart.map((line) => line.sku);
+    try {
+      const found = await Promise.all(
+        skus.map((sku) => lookupProducts(sku, customerId)),
+      );
+      // Another customer was picked meanwhile: these prices are not theirs.
+      if (usePosStore.getState().customer?.id !== customerId) return;
+      if (usePosStore.getState().reprice(found.flat())) {
+        setToast("Sepetteki fiyatlar güncellendi");
+      }
+    } catch {
+      // The API checks every price again when the sale is completed.
+    }
+  }, [customerId]);
+
+  // A customer has their own prices, and a sync may have brought new ones.
+  useEffect(() => {
+    void refreshCart();
+  }, [refreshCart, syncedAt]);
+
   const lookupMutation = useMutation({
-    mutationFn: (q: string) => lookupProducts(q, customer?.id),
+    mutationFn: (q: string) => searchProducts(q, customer?.id),
+    // Must also run without a connection: it falls back to the saved list.
+    networkMode: "always",
     onSuccess: (results, q) => {
       if (results.length === 0) {
         setToast(`Ürün bulunamadı: ${q}`);
@@ -259,8 +287,11 @@ export function PosPage({
       setPaymentOpen(false);
       setSuccessSale(sale);
       resetSale();
+      // Stock has changed.
+      void queryClient.invalidateQueries({ queryKey: ["pos-lookup"] });
     } catch (err) {
       setToast(friendlyErrorMessage(err));
+      await refreshCart();
     } finally {
       setSubmitting(false);
     }
@@ -268,18 +299,19 @@ export function PosPage({
 
   return (
     <div className="flex h-full flex-col bg-[var(--bg)]">
-      <header className="flex items-center justify-between border-b border-[var(--border)] bg-[var(--primary)] px-5 py-3 text-white">
+      <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-[var(--border)] bg-[var(--primary)] px-5 py-3 text-white">
         <div>
           <p className="text-lg font-bold tracking-tight">ANAMUR MEDİKAL POS</p>
           <p className="text-sm text-[#f0f5f8]">
             Kasa: {registerLabel ?? "—"} · {user.firstName} {user.lastName}
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 lg:gap-3">
+          <CatalogStatus />
           {onOpenLabels ? (
             <button
               type="button"
-              className="rounded-lg bg-white/15 px-3 py-2 text-sm font-medium hover:bg-white/25"
+              className="rounded-lg bg-white/15 px-3 py-2 text-sm font-medium hover:bg-white/25 pointer-coarse:min-h-11"
               onClick={onOpenLabels}
             >
               Etiket Yönetimi
@@ -287,14 +319,14 @@ export function PosPage({
           ) : null}
           <button
             type="button"
-            className="rounded-lg bg-white/15 px-3 py-2 text-sm font-medium hover:bg-white/25"
+            className="rounded-lg bg-white/15 px-3 py-2 text-sm font-medium hover:bg-white/25 pointer-coarse:min-h-11"
             onClick={() => setCustomerOpen(true)}
           >
             {customer ? customer.name : "Misafir"}
           </button>
           <button
             type="button"
-            className="rounded-lg bg-white/15 px-3 py-2 text-sm font-medium hover:bg-white/25"
+            className="rounded-lg bg-white/15 px-3 py-2 text-sm font-medium hover:bg-white/25 pointer-coarse:min-h-11"
             onClick={onLogout}
           >
             Çıkış
@@ -302,7 +334,8 @@ export function PosPage({
         </div>
       </header>
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(280px,0.9fr)_minmax(520px,1.4fr)]">
+      {/* Upright tablets stack search over cart; both scroll on their own. */}
+      <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,2fr)_minmax(0,3fr)] min-[840px]:grid-cols-[minmax(280px,0.9fr)_minmax(520px,1.4fr)] min-[840px]:grid-rows-1">
         <section className="flex min-h-0 flex-col border-r border-[var(--border)] bg-white p-4">
           <BarcodeInput
             ref={barcodeRef}
@@ -420,7 +453,7 @@ function ShortcutButton({
     <button
       type="button"
       onClick={onClick}
-      className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1.5 transition-colors hover:bg-[#d9e8ef] hover:ring-2 hover:ring-[var(--primary)]/30 active:bg-[#d9e8ef]"
+      className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1.5 transition-colors pointer-coarse:min-h-11 hover:bg-[#d9e8ef] hover:ring-2 hover:ring-[var(--primary)]/30 active:bg-[#d9e8ef]"
     >
       <kbd className="pointer-events-none rounded bg-slate-800 px-1.5 py-0.5 text-xs font-semibold text-white">
         {keys}

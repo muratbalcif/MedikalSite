@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  HttpException,
   Inject,
   Injectable,
   NotFoundException,
@@ -15,6 +16,8 @@ import {
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
+  BulkStockDto,
+  BulkStockResultDto,
   CriticalInventoryItemDto,
   InventoryResponseDto,
   InventoryTransactionResponseDto,
@@ -27,6 +30,13 @@ type InventoryRow = {
   quantity: number;
   reservedQuantity: number;
   minimumQuantity: number;
+};
+
+type StockChangeOptions = {
+  note?: string;
+  createdBy?: string;
+  /** Written together with the stock change, or not at all. */
+  also?: (tx: Prisma.TransactionClient) => Promise<void>;
 };
 
 @Injectable()
@@ -198,7 +208,7 @@ export class InventoryService {
   async increaseStock(
     productId: string,
     quantity: number,
-    options?: { note?: string; createdBy?: string },
+    options?: StockChangeOptions,
   ): Promise<InventoryResponseDto> {
     const before = await this.getAvailableQuantity(productId);
     const result = await this.mutateStock({
@@ -207,6 +217,7 @@ export class InventoryService {
       type: InventoryTransactionType.STOCK_IN,
       note: options?.note,
       createdBy: options?.createdBy,
+      also: options?.also,
     });
     if (
       before <= 0 &&
@@ -221,7 +232,7 @@ export class InventoryService {
   async decreaseStock(
     productId: string,
     quantity: number,
-    options?: { note?: string; createdBy?: string },
+    options?: StockChangeOptions,
   ): Promise<InventoryResponseDto> {
     return this.mutateStock({
       productId,
@@ -229,13 +240,14 @@ export class InventoryService {
       type: InventoryTransactionType.STOCK_OUT,
       note: options?.note,
       createdBy: options?.createdBy,
+      also: options?.also,
     });
   }
 
   async adjustStock(
     productId: string,
     quantity: number,
-    options?: { note?: string; createdBy?: string },
+    options?: StockChangeOptions,
   ): Promise<InventoryResponseDto> {
     const before = await this.getAvailableQuantity(productId);
     const result = await this.prisma.$transaction(async (tx) => {
@@ -264,6 +276,7 @@ export class InventoryService {
           createdBy: options?.createdBy,
         },
       });
+      await options?.also?.(tx);
 
       return this.toResponse(updated);
     });
@@ -276,6 +289,36 @@ export class InventoryService {
       await this.notificationsService.notifyProductBackInStock(productId);
     }
     return result;
+  }
+
+  /** Same stock change for many products; one that cannot change is reported. */
+  async bulkUpdate(
+    dto: BulkStockDto,
+    createdBy: string,
+  ): Promise<BulkStockResultDto> {
+    const change = (
+      {
+        SET: 'adjustStock',
+        INCREASE: 'increaseStock',
+        DECREASE: 'decreaseStock',
+      } as const
+    )[dto.operation];
+    const failed: BulkStockResultDto['failed'] = [];
+    for (const productId of new Set(dto.productIds)) {
+      try {
+        await this[change](productId, dto.quantity, {
+          note: dto.note,
+          createdBy,
+        });
+      } catch (error) {
+        if (!(error instanceof HttpException)) throw error;
+        failed.push({ productId, message: error.message });
+      }
+    }
+    return {
+      updated: new Set(dto.productIds).size - failed.length,
+      failed,
+    };
   }
 
   async reserveStock(
@@ -647,6 +690,7 @@ export class InventoryService {
     type: InventoryTransactionType;
     note?: string;
     createdBy?: string;
+    also?: StockChangeOptions['also'];
   }): Promise<InventoryResponseDto> {
     return this.prisma.$transaction(async (tx) => {
       await this.lockInventory(tx, input.productId);
@@ -679,6 +723,7 @@ export class InventoryService {
           createdBy: input.createdBy,
         },
       });
+      await input.also?.(tx);
 
       return this.toResponse(updated);
     });

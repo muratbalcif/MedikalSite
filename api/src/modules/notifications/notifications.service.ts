@@ -28,6 +28,7 @@ import {
   RegisterDeviceDto,
 } from './dto/notification.dto';
 import { FcmPushProvider } from './providers/fcm-push.provider';
+import { isWebVisible } from '../products/product-web';
 
 const CRITICAL_TYPES = new Set<NotificationType>([
   NotificationType.ORDER_CANCELLED,
@@ -557,9 +558,16 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   async notifyProductBackInStock(productId: string): Promise<void> {
     const product = await this.prisma.product.findUnique({
       where: { id: productId },
-      select: { id: true, name: true, slug: true },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        active: true,
+        webEnabled: true,
+      },
     });
-    if (!product) {
+    // The notification links to the web page, so the alert waits for that page.
+    if (!product || !isWebVisible(product)) {
       return;
     }
 

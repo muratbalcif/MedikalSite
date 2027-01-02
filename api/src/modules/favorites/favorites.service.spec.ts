@@ -24,6 +24,7 @@ describe('FavoritesService', () => {
     prisma.product.findUnique.mockResolvedValue({
       id: productId,
       active: true,
+      webEnabled: true,
     });
     prisma.favorite.upsert.mockResolvedValue({
       id: 'fav-1',
@@ -47,6 +48,7 @@ describe('FavoritesService', () => {
     prisma.product.findUnique.mockResolvedValue({
       id: productId,
       active: true,
+      webEnabled: true,
     });
     prisma.favorite.upsert.mockResolvedValue({
       id: 'fav-1',

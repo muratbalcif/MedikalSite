@@ -128,7 +128,7 @@ export function PaymentModal({
               key={`add-${m.method}`}
               type="button"
               disabled={submitting}
-              className="rounded-lg border border-dashed border-slate-300 px-2 py-1 text-xs"
+              className="rounded-lg border border-dashed border-slate-300 px-2 py-1 text-xs pointer-coarse:min-h-11 pointer-coarse:px-3"
               onClick={() => addSplit(m.method)}
             >
               + {m.label}

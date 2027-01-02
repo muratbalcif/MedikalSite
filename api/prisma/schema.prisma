@@ -231,6 +231,12 @@ model Product {
   categoryId      String   @db.Uuid
   vatRate         Decimal  @db.Decimal(5, 2)
   active          Boolean  @default(true)
+  /// Sellable at the POS (together with `active`).
+  posEnabled      Boolean  @default(true)
+  /// Shown in the web store and the customer app (together with `active`).
+  webEnabled      Boolean  @default(false)
+  /// Last time the product was published to the web store.
+  publishedAt     DateTime?
   isFeatured      Boolean  @default(false)
   featuredSortOrder Int    @default(0)
   createdAt       DateTime @default(now())

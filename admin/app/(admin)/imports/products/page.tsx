@@ -15,7 +15,7 @@ export default function ProductImportPage() {
         <ImportFlow
           kind="products"
           title="Toplu Ürün Aktarımı"
-          previewFn={(file) => importsService.previewProducts(file)}
+          previewFn={importsService.previewProducts}
         />
       </div>
     </ModulePage>

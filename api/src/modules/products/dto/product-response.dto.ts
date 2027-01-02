@@ -63,6 +63,9 @@ export class ProductCategorySummaryDto {
 
   @ApiProperty()
   slug!: string;
+
+  @ApiPropertyOptional()
+  active?: boolean;
 }
 
 export class ProductListItemDto {
@@ -89,6 +92,21 @@ export class ProductListItemDto {
 
   @ApiProperty()
   active!: boolean;
+
+  @ApiPropertyOptional({ description: 'Sellable at the POS' })
+  posEnabled?: boolean;
+
+  @ApiPropertyOptional({ description: 'Shown in the web store' })
+  webEnabled?: boolean;
+
+  @ApiPropertyOptional({ nullable: true })
+  publishedAt?: string | null;
+
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'Admin only: what is missing before web publishing',
+  })
+  webMissing?: string[];
 
   @ApiPropertyOptional()
   isFeatured?: boolean;
@@ -154,4 +172,26 @@ export class ProductDetailDto extends ProductListItemDto {
     description: 'Sanitized rich HTML for Uyumluluk',
   })
   compatibilityHtml?: string | null;
+}
+
+export class BulkProductWebSkippedDto {
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty()
+  name!: string;
+
+  @ApiProperty()
+  sku!: string;
+
+  @ApiProperty({ type: [String], example: ['Ürün görseli'] })
+  missing!: string[];
+}
+
+export class BulkProductWebResultDto {
+  @ApiProperty()
+  updated!: number;
+
+  @ApiProperty({ type: [BulkProductWebSkippedDto] })
+  skipped!: BulkProductWebSkippedDto[];
 }
