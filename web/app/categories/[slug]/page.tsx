@@ -4,6 +4,7 @@ import { Breadcrumb } from "@/components/ui/breadcrumb";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Pagination } from "@/components/ui/pagination";
 import { ProductGrid } from "@/components/ui/product-card";
+import { scriptJson } from "@/lib/product-attributes";
 import { catalogService } from "@/services/catalog.service";
 
 type Props = {
@@ -56,7 +57,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
     <div>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
+        dangerouslySetInnerHTML={{ __html: scriptJson(breadcrumbLd) }}
       />
       <Breadcrumb
         items={[

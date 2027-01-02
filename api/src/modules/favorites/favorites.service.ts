@@ -8,7 +8,7 @@ import {
   FavoriteCheckResponseDto,
   FavoriteResponseDto,
 } from './dto/favorite.dto';
-import { isWebVisible } from '../products/product-web';
+import { isWebVisible, webVisible } from '../products/product-web';
 
 @Injectable()
 export class FavoritesService {
@@ -16,7 +16,7 @@ export class FavoritesService {
 
   async list(userId: string): Promise<FavoriteResponseDto[]> {
     const favorites = await this.prisma.favorite.findMany({
-      where: { userId },
+      where: { userId, product: webVisible() },
       orderBy: { createdAt: 'desc' },
       include: {
         product: {

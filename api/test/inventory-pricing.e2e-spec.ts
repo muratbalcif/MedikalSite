@@ -9,6 +9,7 @@ import { AdminService } from '../src/modules/admin/admin.service';
 import { AuthService } from '../src/modules/auth/auth.service';
 import { InventoryService } from '../src/modules/inventory/inventory.service';
 import { PrismaService } from '../src/modules/prisma/prisma.service';
+import { webReady } from './web-ready';
 
 describe('Inventory & Pricing (e2e)', () => {
   let app: INestApplication<App>;
@@ -104,7 +105,7 @@ describe('Inventory & Pricing (e2e)', () => {
         brandId: brand.id,
         categoryId: category.id,
         vatRate: 20,
-        webEnabled: true,
+        ...webReady,
         inventory: {
           create: {
             quantity: 0,

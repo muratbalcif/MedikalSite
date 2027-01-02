@@ -2,6 +2,8 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { BrandResponseDto } from '../../brands/dto/brand.dto';
 import { PublicStockDto } from '../../inventory/dto/inventory.dto';
 import { ResolvedPriceDto } from '../../pricing/dto/pricing.dto';
+import { IMAGE_MATCH_STATUSES } from '../image-match';
+import { WEB_STATUSES, type WebStatus } from '../product-web';
 
 export class ProductImageResponseDto {
   @ApiProperty()
@@ -26,6 +28,12 @@ export class ProductImageResponseDto {
 export class ProductAttributeResponseDto {
   @ApiProperty()
   id!: string;
+
+  @ApiProperty({ description: 'System key, shared with the template field' })
+  key!: string;
+
+  @ApiProperty({ nullable: true, type: String })
+  unit!: string | null;
 
   @ApiProperty()
   name!: string;
@@ -107,6 +115,12 @@ export class ProductListItemDto {
     description: 'Admin only: what is missing before web publishing',
   })
   webMissing?: string[];
+
+  @ApiPropertyOptional({
+    enum: WEB_STATUSES,
+    description: 'Admin only: publishing state',
+  })
+  webStatus?: WebStatus;
 
   @ApiPropertyOptional()
   isFeatured?: boolean;
@@ -194,4 +208,38 @@ export class BulkProductWebResultDto {
 
   @ApiProperty({ type: [BulkProductWebSkippedDto] })
   skipped!: BulkProductWebSkippedDto[];
+}
+
+class ImageMatchProductDto {
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty()
+  name!: string;
+
+  @ApiProperty()
+  sku!: string;
+
+  @ApiProperty({ description: 'Images the product already has' })
+  imageCount!: number;
+}
+
+export class ImageMatchDto {
+  @ApiProperty()
+  filename!: string;
+
+  @ApiProperty({ enum: IMAGE_MATCH_STATUSES })
+  status!: (typeof IMAGE_MATCH_STATUSES)[number];
+
+  @ApiProperty({ description: 'Number at the end of the file name, or 1' })
+  order!: number;
+
+  @ApiProperty({
+    type: [ImageMatchProductDto],
+    description: 'One product, or every candidate when AMBIGUOUS',
+  })
+  products!: ImageMatchProductDto[];
+
+  @ApiProperty({ description: 'Suggested alternative text' })
+  alt!: string;
 }

@@ -16,6 +16,7 @@ import { AdminService } from '../src/modules/admin/admin.service';
 import { AuthService } from '../src/modules/auth/auth.service';
 import { InventoryService } from '../src/modules/inventory/inventory.service';
 import { PrismaService } from '../src/modules/prisma/prisma.service';
+import { webReady } from './web-ready';
 
 describe('Campaigns, Banners & Notifications (e2e)', () => {
   let app: INestApplication<App>;
@@ -99,7 +100,7 @@ describe('Campaigns, Banners & Notifications (e2e)', () => {
         brandId: brand.id,
         categoryId: category.id,
         vatRate: 20,
-        webEnabled: true,
+        ...webReady,
         inventory: {
           create: { quantity: 0, reservedQuantity: 0, minimumQuantity: 0 },
         },

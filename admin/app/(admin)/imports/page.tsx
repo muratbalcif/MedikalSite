@@ -31,12 +31,19 @@ const IMPORT_CARDS = [
     sampleHref: "/samples/ornek-stok-guncelleme.xlsx",
     sampleLabel: "Örnek Excel",
   },
+  {
+    href: "/imports/attributes",
+    title: "Toplu Teknik Özellik Aktarımı",
+    sampleHref: "/samples/ornek-teknik-ozellik.xlsx",
+    sampleLabel: "Örnek Excel",
+  },
 ] as const;
 
 const JOB_PAGE: Record<string, string> = {
   PRODUCTS: "/imports/products",
   PRICES: "/imports/prices",
   STOCK: "/imports/stock",
+  ATTRIBUTES: "/imports/attributes",
 };
 
 export default function ImportsHubPage() {

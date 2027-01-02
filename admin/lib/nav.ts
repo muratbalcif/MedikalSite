@@ -7,6 +7,7 @@ export type NavItem = {
 };
 
 const STOREFRONT = "Mağaza Yönetimi";
+const PRODUCTS = "Ürün Yönetimi";
 
 export const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", label: "Dashboard" },
@@ -56,14 +57,37 @@ export const NAV_ITEMS: NavItem[] = [
     href: "/catalog",
     label: "Katalog",
     permission: ["product.read", "category.read", "brand.read"],
+    group: PRODUCTS,
   },
-  { href: "/products", label: "Ürünler", permission: "product.read" },
-  { href: "/categories", label: "Kategoriler", permission: "category.read" },
-  { href: "/brands", label: "Markalar", permission: "brand.read" },
+  {
+    href: "/products",
+    label: "Ürünler",
+    permission: "product.read",
+    group: PRODUCTS,
+  },
+  {
+    href: "/attribute-templates",
+    label: "Teknik Özellik Şablonları",
+    permission: "product.read",
+    group: PRODUCTS,
+  },
+  {
+    href: "/categories",
+    label: "Kategoriler",
+    permission: "category.read",
+    group: PRODUCTS,
+  },
+  {
+    href: "/brands",
+    label: "Markalar",
+    permission: "brand.read",
+    group: PRODUCTS,
+  },
   {
     href: "/imports",
     label: "Toplu Aktarım",
     permission: ["import.read", "import.create"],
+    group: PRODUCTS,
   },
   { href: "/inventory", label: "Stok", permission: "stock.read" },
   { href: "/pricing", label: "Fiyatlandırma", permission: "pricing.read" },

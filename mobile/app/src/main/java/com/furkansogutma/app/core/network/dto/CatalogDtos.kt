@@ -73,6 +73,7 @@ data class ProductAttributeDto(
     val id: String,
     val name: String,
     val value: String,
+    val unit: String? = null,
     val sortOrder: Int = 0,
 )
 

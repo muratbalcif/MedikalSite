@@ -83,5 +83,11 @@ describe('import headers', () => {
       'INCREASE',
       'DECREASE',
     ]);
+    expect(Object.keys(sample('ornek-teknik-ozellik.xlsx')[0])).toEqual([
+      'sku',
+      'attribute',
+      'value',
+      'unit',
+    ]);
   });
 });

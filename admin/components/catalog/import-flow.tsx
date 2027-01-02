@@ -14,7 +14,7 @@ import {
   type ProductImportOptions,
 } from "@/services/admin-api.service";
 
-type ImportKind = "products" | "prices" | "stock";
+type ImportKind = "products" | "prices" | "stock" | "attributes";
 
 const SAMPLE_BY_KIND: Record<
   ImportKind,
@@ -36,6 +36,12 @@ const SAMPLE_BY_KIND: Record<
     href: "/samples/ornek-stok-guncelleme.xlsx",
     label: "Örnek stok Excel indir",
     columns: "Ürün Kodu, Miktar, İşlem (Eşitle | Artır | Azalt), Neden",
+  },
+  attributes: {
+    href: "/samples/ornek-teknik-ozellik.xlsx",
+    label: "Örnek teknik özellik Excel indir",
+    columns:
+      "Ürün Kodu, Özellik Adı, Değer (Evet | Hayır; çoklu seçim virgülle), Birim (boşsa şablondaki)",
   },
 };
 
@@ -324,6 +330,9 @@ export function ImportFlow({
                     <th className="px-2 py-2">Satır</th>
                     <th className="px-2 py-2">Ürün Kodu</th>
                     <th className="px-2 py-2">Ürün Adı</th>
+                    {kind === "attributes" ? (
+                      <th className="px-2 py-2">Özellik: değer</th>
+                    ) : null}
                     <th className="px-2 py-2">Durum</th>
                     <th className="px-2 py-2">Hatalar</th>
                   </tr>
@@ -338,6 +347,12 @@ export function ImportFlow({
                         {String(row.sku ?? "")}
                       </td>
                       <td className="px-2 py-1">{String(row.name ?? "")}</td>
+                      {kind === "attributes" ? (
+                        <td className="px-2 py-1">
+                          {String(row.attribute ?? "")}: {String(row.value ?? "")}{" "}
+                          {String(row.unit ?? "")}
+                        </td>
+                      ) : null}
                       <td className="px-2 py-1">
                         {hasErrors(row)
                           ? "Hatalı"

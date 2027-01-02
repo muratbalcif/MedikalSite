@@ -90,7 +90,7 @@ fun ProductDto.toDomain() = Product(
     stockAvailable = stock?.available == true,
     stockQuantity = stock?.quantity ?: 0,
     onCampaign = onCampaign == true,
-    attributes = attributes.orEmpty().map { ProductAttribute(it.name, it.value) },
+    attributes = attributes.orEmpty().map { ProductAttribute(it.name, listOfNotNull(it.value, it.unit).joinToString(" ")) },
     compatibility = compatibility.orEmpty().map {
         ProductCompatibility(it.manufacturer, it.model, it.modelYear, it.notes)
     },

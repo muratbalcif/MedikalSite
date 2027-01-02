@@ -6,7 +6,7 @@ Production catalog architecture for FurkanSoğutma (API + Admin).
 
 - `Product`: SKU (unique), barcode, name, slug (unique), description, VAT, brand, category, `active`, SEO (`metaTitle`, `metaDescription`)
 - Soft delete only (`active=false`) — order history snapshots are never hard-deleted
-- Public catalog returns only `active=true` **and** `webEnabled=true`
+- Public catalog returns only products that pass `webVisible()` (see Web publishing)
 - Admin list supports server-side pagination, search (name/SKU/barcode/brand/category), filter, sort
 
 ## Sales channels
@@ -18,10 +18,25 @@ Production catalog architecture for FurkanSoğutma (API + Admin).
 | `webEnabled` | false | Shown and sold in the web store |
 | `publishedAt` | empty | First publishing time |
 
-- `POST /admin/products/bulk-web` is the only way to publish. It skips products that miss a name, active category, retail price, description, image, SEO title or SEO description, and returns what is missing
+- `POST /admin/products/bulk-web` is the only way to publish. It skips incomplete products and returns what is missing; `dryRun: true` only checks
 - `POST /admin/products/bulk-edit`: brand, category, POS state, SEO templates (`{ad}` `{marka}` `{kategori}` `{kod}`)
 - `POST /admin/inventory/bulk`: stock SET / INCREASE / DECREASE
 - Migration `20270102100000_product_channels` keeps every product that was public before it public
+
+## Web publishing
+
+- State is derived, not stored (`webStatus`): `PUBLISHED` = `webEnabled`; `UNPUBLISHED` = was published before; otherwise `READY` when nothing is missing, else `DRAFT`
+- Required: active, name, active category, retail price valid now, description, image, SEO title, SEO description, valid slug
+- One rule, `webVisible()` in `product-web.ts`, is used by every public list, page, showcase, campaign, category count and the favorites list. A published product that loses a required field disappears until it is completed
+- Cart and checkout use the looser `isWebVisible()` (active and published), so removing an image does not break a started checkout
+- Admin list filters: `webStatus`, `webReady=true|false`
+- `GET /admin/products/slug?text=&excludeId=`: checks an address or builds a free one
+
+## Bulk images
+
+- Admin: `/products/images`. File name = SKU or barcode, optional image number: `TNS-001.jpg`, `TNS-001-2.jpg`
+- `POST /admin/products/images/match` returns `MATCHED`, `NOT_FOUND`, `AMBIGUOUS` or `DUPLICATE` per file (max 200); then the normal presign and register calls run per file
+- `contentHash` (SHA-256, unique per product) stops the same image twice. Images uploaded before this column have no hash and are not compared
 
 ## Category
 
@@ -95,3 +110,13 @@ Production catalog architecture for FurkanSoğutma (API + Admin).
 ## Payment note
 
 Active payment method remains **bank transfer / EFT only**. Catalog does not introduce card providers.
+
+## Teknik özellik şablonları
+
+- Şablon (`attribute_templates`) hangi özelliklerin sorulacağını, `product_attributes` ise ürünün gerçek değerini tutar. Şablonu değiştirmek veya silinen bir alan, ürünlerdeki değerlere dokunmaz.
+- Bir kategori tek bir şablona bağlanır. Ürünün kategorisinden başlanır, etkin şablon yoksa üst kategoriye çıkılır; hiç yoksa özellik elle eklenir.
+- Alan ile değer `key` (sistem anahtarı) üzerinden eşleşir. Anahtar sonradan değişmez; alanın adı değişebilir. Anahtarı olmayan eski satırlarda ad kullanılır.
+- Başlangıç şablonlarını `20270102170000_attribute_templates` migration'ı mevcut kategori adreslerine (slug) göre bağlar; kategori veya ürün değeri oluşturmaz.
+- Zorunlu alanlar yalnız teknik özellikler kaydedilirken denetlenir; ürünün diğer bilgilerini kaydetmeyi engellemez.
+- Mağaza, özellikleri üründeki kayıtlı sırayla gösterir. Yeni özellik şablondaki yerine eklenir; "Şablon sırasına diz" eski ürünleri düzeltir.
+- Excel: `Ürün Kodu, Özellik Adı, Değer, Birim`. Ürün kodu ve özellik adıyla eşleşir, varsa günceller, yoksa ekler, dosyada olmayanı silmez. Birim boşsa mevcut birim, yeni özellikte şablondaki birim kullanılır.

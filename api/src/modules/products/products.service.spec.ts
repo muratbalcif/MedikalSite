@@ -64,6 +64,7 @@ describe('ProductsService', () => {
     priceService as never,
     storage as never,
     audit as never,
+    { prepare: jest.fn((_id: string, rows: unknown) => rows) } as never,
   );
 
   const brand = {
@@ -281,7 +282,15 @@ describe('ProductsService', () => {
     await service.findPublic({ page: 1, limit: 20, sort: ProductSort.NEWEST });
 
     expect(prisma.product.count).toHaveBeenCalledWith({
-      where: { active: true, webEnabled: true },
+      where: expect.objectContaining({
+        active: true,
+        webEnabled: true,
+        AND: [
+          expect.objectContaining({
+            AND: expect.arrayContaining([{ images: { some: {} } }]) as unknown,
+          }),
+        ],
+      }) as unknown,
     });
   });
 

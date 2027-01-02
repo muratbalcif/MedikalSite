@@ -10,6 +10,7 @@ import { AuthService } from '../src/modules/auth/auth.service';
 import { ensureBaseCategories } from '../src/modules/imports/external-catalog';
 import { ExternalProductsService } from '../src/modules/imports/external-products.service';
 import { PrismaService } from '../src/modules/prisma/prisma.service';
+import { webReady } from './web-ready';
 
 type Row = {
   id: string;
@@ -129,7 +130,7 @@ describe('External product import (e2e)', () => {
         brandId: brand.id,
         categoryId: category.id,
         vatRate: 10,
-        webEnabled: true,
+        ...webReady,
         prices: { create: { type: 'RETAIL', price: 99 } },
         inventory: { create: { quantity: 7 } },
       },

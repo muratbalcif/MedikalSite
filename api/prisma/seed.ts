@@ -266,6 +266,18 @@ async function seedCatalog(): Promise<void> {
     await seedChildCategories(parent.id, category.children);
   }
 
+  // Demo categories that mean the same as one of the starter template's.
+  for (const [slug, like] of [
+    ['isitme-cihazlari', 'kulak-arkasi-isitme-cihazlari'],
+    ['oksijen-cihazlari', 'oksijen-konsantratorleri'],
+  ]) {
+    const source = await prisma.category.findUnique({ where: { slug: like } });
+    await prisma.category.updateMany({
+      where: { slug, attributeTemplateId: null },
+      data: { attributeTemplateId: source?.attributeTemplateId },
+    });
+  }
+
   const brands = [
     ['Omron', 'omron'],
     ['Beurer', 'beurer'],
@@ -368,6 +380,16 @@ async function seedProduct(input: MedicalProductSeed): Promise<void> {
       webEnabled: true,
       publishedAt: new Date(),
       isFeatured: input.featured ?? false,
+      metaTitle: input.name,
+      metaDescription: input.description,
+      // The web store shows its own placeholder for this host.
+      images: {
+        create: {
+          url: `https://cdn.furkansogutma.local/dev/${input.slug}.jpg`,
+          alt: input.name,
+          isPrimary: true,
+        },
+      },
       attributes: { create: input.attributes },
       inventory: {
         create: {
@@ -387,7 +409,8 @@ async function seedMedicalProducts(): Promise<void> {
       sku: 'AM-TAN-OMR-M3',
       slug: 'omron-m3-koldan-olcer-tansiyon-aleti',
       name: 'Omron M3 Koldan Ölçer Tansiyon Aleti',
-      description: 'Evde tansiyon takibi için koldan ölçüm yapan dijital tansiyon aleti. Demo katalog kaydıdır; ürün paketi ve teknik detaylar tedarikçi kataloğuyla doğrulanmalıdır.',
+      description:
+        'Evde tansiyon takibi için koldan ölçüm yapan dijital tansiyon aleti. Demo katalog kaydıdır; ürün paketi ve teknik detaylar tedarikçi kataloğuyla doğrulanmalıdır.',
       brandSlug: 'omron',
       categorySlug: 'medikal-cihazlar',
       vatRate: 10,
@@ -407,7 +430,8 @@ async function seedMedicalProducts(): Promise<void> {
       sku: 'AM-TAN-BEU-BM27',
       slug: 'beurer-bm-27-tansiyon-aleti',
       name: 'Beurer BM 27 Tansiyon Aleti',
-      description: 'Üst koldan tansiyon ve nabız takibi için dijital cihaz. Demo katalog kaydıdır.',
+      description:
+        'Üst koldan tansiyon ve nabız takibi için dijital cihaz. Demo katalog kaydıdır.',
       brandSlug: 'beurer',
       categorySlug: 'medikal-cihazlar',
       vatRate: 10,
@@ -426,7 +450,8 @@ async function seedMedicalProducts(): Promise<void> {
       sku: 'AM-SEK-ACC-GUIDE',
       slug: 'accu-chek-guide-kan-sekeri-olcum-cihazi',
       name: 'Accu-Chek Guide Kan Şekeri Ölçüm Cihazı',
-      description: 'Kan şekeri ölçümü için glukometre cihazı. Strip uyumluluğu ve kutu içeriği tedarikçi bilgisiyle teyit edilmelidir.',
+      description:
+        'Kan şekeri ölçümü için glukometre cihazı. Strip uyumluluğu ve kutu içeriği tedarikçi bilgisiyle teyit edilmelidir.',
       brandSlug: 'accu-chek',
       categorySlug: 'medikal-cihazlar',
       vatRate: 10,
@@ -445,7 +470,8 @@ async function seedMedicalProducts(): Promise<void> {
       sku: 'AM-ATES-BRA-IRT3030',
       slug: 'braun-thermoscan-ates-olcer',
       name: 'Braun ThermoScan Kulaktan Ateş Ölçer',
-      description: 'Kulaktan sıcaklık ölçümü için kızılötesi ateş ölçer. Model ve aksesuar kapsamı sipariş öncesi doğrulanmalıdır.',
+      description:
+        'Kulaktan sıcaklık ölçümü için kızılötesi ateş ölçer. Model ve aksesuar kapsamı sipariş öncesi doğrulanmalıdır.',
       brandSlug: 'braun',
       categorySlug: 'medikal-cihazlar',
       vatRate: 10,
@@ -463,7 +489,8 @@ async function seedMedicalProducts(): Promise<void> {
       sku: 'AM-NEB-MED-NEB',
       slug: 'medel-kompresorlu-nebulizator',
       name: 'Medel Kompresörlü Nebülizatör',
-      description: 'Solunum tedavisinde kullanılan sıvı ilaçları aerosol formuna dönüştürmeye yönelik kompresörlü nebülizatör. Demo kayıt.',
+      description:
+        'Solunum tedavisinde kullanılan sıvı ilaçları aerosol formuna dönüştürmeye yönelik kompresörlü nebülizatör. Demo kayıt.',
       brandSlug: 'medel',
       categorySlug: 'medikal-cihazlar',
       vatRate: 10,
@@ -480,7 +507,8 @@ async function seedMedicalProducts(): Promise<void> {
       sku: 'AM-OXY-PHI-EVER',
       slug: 'philips-ev-tipi-oksijen-konsantratoru',
       name: 'Philips Ev Tipi Oksijen Konsantratörü',
-      description: 'Ev tipi oksijen konsantratörü için örnek katalog kaydı. Kapasite, saflık ve teknik değerler gerçek ürün seçilince girilmelidir.',
+      description:
+        'Ev tipi oksijen konsantratörü için örnek katalog kaydı. Kapasite, saflık ve teknik değerler gerçek ürün seçilince girilmelidir.',
       brandSlug: 'philips',
       categorySlug: 'medikal-cihazlar',
       vatRate: 10,
@@ -499,7 +527,8 @@ async function seedMedicalProducts(): Promise<void> {
       sku: 'AM-SAR-GLV-NIT-M',
       slug: 'genel-medikal-nitril-muayene-eldiveni-m',
       name: 'Nitril Muayene Eldiveni M (100 Adet)',
-      description: 'Tek kullanımlık nitril muayene eldiveni. Pudrasız ve beden bilgisi gerçek ürün ambalajından doğrulanmalıdır.',
+      description:
+        'Tek kullanımlık nitril muayene eldiveni. Pudrasız ve beden bilgisi gerçek ürün ambalajından doğrulanmalıdır.',
       brandSlug: 'genel-medikal',
       categorySlug: 'medikal-sarf-malzemeleri',
       vatRate: 10,
@@ -519,7 +548,8 @@ async function seedMedicalProducts(): Promise<void> {
       sku: 'AM-SAR-GLV-LAT-L',
       slug: 'genel-medikal-lateks-muayene-eldiveni-l',
       name: 'Lateks Muayene Eldiveni L (100 Adet)',
-      description: 'Tek kullanımlık lateks muayene eldiveni. Alerjen uyarıları ve ambalaj bilgileri gerçek ürünle teyit edilmelidir.',
+      description:
+        'Tek kullanımlık lateks muayene eldiveni. Alerjen uyarıları ve ambalaj bilgileri gerçek ürünle teyit edilmelidir.',
       brandSlug: 'genel-medikal',
       categorySlug: 'medikal-sarf-malzemeleri',
       vatRate: 10,
@@ -538,7 +568,8 @@ async function seedMedicalProducts(): Promise<void> {
       sku: 'AM-SAR-MSK-3PLY',
       slug: 'genel-medikal-uc-katli-maske-50li',
       name: 'Üç Katlı Cerrahi Maske (50 Adet)',
-      description: 'Tek kullanımlık üç katlı maske için demo ürün kaydı. Standart ve sertifika bilgileri gerçek ürüne göre tamamlanmalıdır.',
+      description:
+        'Tek kullanımlık üç katlı maske için demo ürün kaydı. Standart ve sertifika bilgileri gerçek ürüne göre tamamlanmalıdır.',
       brandSlug: 'genel-medikal',
       categorySlug: 'medikal-sarf-malzemeleri',
       vatRate: 10,
@@ -556,7 +587,8 @@ async function seedMedicalProducts(): Promise<void> {
       sku: 'AM-SAR-SYR-5ML',
       slug: 'genel-medikal-5-ml-enjektor',
       name: '5 ml Tek Kullanımlık Enjektör',
-      description: 'Tek kullanımlık 5 ml enjektör için örnek ürün kaydı. İğne dahil olup olmadığı ürün varyantında belirtilmelidir.',
+      description:
+        'Tek kullanımlık 5 ml enjektör için örnek ürün kaydı. İğne dahil olup olmadığı ürün varyantında belirtilmelidir.',
       brandSlug: 'genel-medikal',
       categorySlug: 'medikal-sarf-malzemeleri',
       vatRate: 10,
@@ -574,7 +606,8 @@ async function seedMedicalProducts(): Promise<void> {
       sku: 'AM-SAR-GAZ-10X10',
       slug: 'genel-medikal-steril-gaz-kompres-10x10',
       name: 'Steril Gaz Kompres 10 x 10 cm',
-      description: 'Pansuman ve yara bakımında kullanılan steril gaz kompres için örnek katalog kaydı.',
+      description:
+        'Pansuman ve yara bakımında kullanılan steril gaz kompres için örnek katalog kaydı.',
       brandSlug: 'genel-medikal',
       categorySlug: 'medikal-sarf-malzemeleri',
       vatRate: 10,
@@ -592,7 +625,8 @@ async function seedMedicalProducts(): Promise<void> {
       sku: 'AM-ORT-DRV-WC',
       slug: 'drive-medical-manuel-tekerlekli-sandalye',
       name: 'Manuel Tekerlekli Sandalye',
-      description: 'Günlük hareket desteği için manuel tekerlekli sandalye. Ölçü, taşıma kapasitesi ve katlanma özellikleri modele göre doğrulanmalıdır.',
+      description:
+        'Günlük hareket desteği için manuel tekerlekli sandalye. Ölçü, taşıma kapasitesi ve katlanma özellikleri modele göre doğrulanmalıdır.',
       brandSlug: 'drive-medical',
       categorySlug: 'ortopedi-hareket-destegi',
       vatRate: 10,
@@ -603,14 +637,19 @@ async function seedMedicalProducts(): Promise<void> {
       minimumStock: 1,
       featured: true,
       attributes: [
-        { name: 'Ürün tipi', value: 'Manuel tekerlekli sandalye', sortOrder: 1 },
+        {
+          name: 'Ürün tipi',
+          value: 'Manuel tekerlekli sandalye',
+          sortOrder: 1,
+        },
       ],
     },
     {
       sku: 'AM-ORT-BED-3M',
       slug: 'genel-medikal-3-motorlu-hasta-yatagi',
       name: '3 Motorlu Hasta Yatağı',
-      description: 'Hasta bakımında pozisyon ayarı için motorlu hasta yatağı. Korkuluk, şilte ve aksesuar dahil içeriği teklif aşamasında netleştirilmelidir.',
+      description:
+        'Hasta bakımında pozisyon ayarı için motorlu hasta yatağı. Korkuluk, şilte ve aksesuar dahil içeriği teklif aşamasında netleştirilmelidir.',
       brandSlug: 'genel-medikal',
       categorySlug: 'ortopedi-hareket-destegi',
       vatRate: 10,
@@ -629,7 +668,8 @@ async function seedMedicalProducts(): Promise<void> {
       sku: 'AM-ORT-ORL-KNEE',
       slug: 'orliman-ayarlanabilir-dizlik',
       name: 'Orliman Ayarlanabilir Dizlik',
-      description: 'Diz eklemini desteklemeye yönelik ortopedik dizlik. Beden ve model seçimi ürün varyantına göre yapılmalıdır.',
+      description:
+        'Diz eklemini desteklemeye yönelik ortopedik dizlik. Beden ve model seçimi ürün varyantına göre yapılmalıdır.',
       brandSlug: 'orliman',
       categorySlug: 'ortopedi-hareket-destegi',
       vatRate: 10,
@@ -647,7 +687,8 @@ async function seedMedicalProducts(): Promise<void> {
       sku: 'AM-ORT-CRU-ADJ',
       slug: 'genel-medikal-ayarlanabilir-koltuk-degnegi',
       name: 'Ayarlanabilir Koltuk Değneği',
-      description: 'Yürüme desteği için ayarlanabilir koltuk değneği. Boy aralığı ve taşıma kapasitesi gerçek modelle teyit edilmelidir.',
+      description:
+        'Yürüme desteği için ayarlanabilir koltuk değneği. Boy aralığı ve taşıma kapasitesi gerçek modelle teyit edilmelidir.',
       brandSlug: 'comfort-plus',
       categorySlug: 'ortopedi-hareket-destegi',
       vatRate: 10,
@@ -665,7 +706,8 @@ async function seedMedicalProducts(): Promise<void> {
       sku: 'AM-ORT-WALKER',
       slug: 'comfort-plus-tekerlekli-yurutec',
       name: 'Tekerlekli Yürüteç',
-      description: 'Hareket desteği için tekerlekli yürüteç. Fren, oturma alanı ve taşıma kapasitesi model bazında teyit edilmelidir.',
+      description:
+        'Hareket desteği için tekerlekli yürüteç. Fren, oturma alanı ve taşıma kapasitesi model bazında teyit edilmelidir.',
       brandSlug: 'comfort-plus',
       categorySlug: 'ortopedi-hareket-destegi',
       vatRate: 10,
@@ -682,7 +724,8 @@ async function seedMedicalProducts(): Promise<void> {
       sku: 'AM-ISIT-OTO-BTE',
       slug: 'oticon-kulak-arkasi-isitme-cihazi',
       name: 'Kulak Arkası İşitme Cihazı',
-      description: 'İşitme merkezi ürün kataloğu için örnek kulak arkası işitme cihazı kaydı. Marka/model, teknoloji seviyesi ve fiyat kişiye özel değerlendirme sonrası girilmelidir.',
+      description:
+        'İşitme merkezi ürün kataloğu için örnek kulak arkası işitme cihazı kaydı. Marka/model, teknoloji seviyesi ve fiyat kişiye özel değerlendirme sonrası girilmelidir.',
       brandSlug: 'oticon',
       categorySlug: 'isitme-cihazlari-aksesuarlar',
       vatRate: 10,
@@ -694,14 +737,19 @@ async function seedMedicalProducts(): Promise<void> {
       featured: true,
       attributes: [
         { name: 'Tip', value: 'Kulak arkası', sortOrder: 1 },
-        { name: 'Satış notu', value: 'Model ve fiyat danışmanlık sonrası netleştirilir', sortOrder: 2 },
+        {
+          name: 'Satış notu',
+          value: 'Model ve fiyat danışmanlık sonrası netleştirilir',
+          sortOrder: 2,
+        },
       ],
     },
     {
       sku: 'AM-ISIT-PHO-RIC',
       slug: 'phonak-kulak-ici-isitme-cihazi',
       name: 'Kulak İçi İşitme Cihazı',
-      description: 'İşitme merkezi için örnek kulak içi cihaz kaydı. Uygun model ve fiyat işitme değerlendirmesi sonrasında belirlenmelidir.',
+      description:
+        'İşitme merkezi için örnek kulak içi cihaz kaydı. Uygun model ve fiyat işitme değerlendirmesi sonrasında belirlenmelidir.',
       brandSlug: 'phonak',
       categorySlug: 'isitme-cihazlari-aksesuarlar',
       vatRate: 10,
@@ -719,7 +767,8 @@ async function seedMedicalProducts(): Promise<void> {
       sku: 'AM-ISIT-SIG-BAT',
       slug: 'signia-isitme-cihazi-pili',
       name: 'İşitme Cihazı Pili',
-      description: 'İşitme cihazları için yedek pil. Pil numarası ve paket adedi gerçek stok kartında varyant olarak tanımlanmalıdır.',
+      description:
+        'İşitme cihazları için yedek pil. Pil numarası ve paket adedi gerçek stok kartında varyant olarak tanımlanmalıdır.',
       brandSlug: 'signia',
       categorySlug: 'isitme-cihazlari-aksesuarlar',
       vatRate: 10,
@@ -730,14 +779,19 @@ async function seedMedicalProducts(): Promise<void> {
       minimumStock: 8,
       attributes: [
         { name: 'Ürün tipi', value: 'İşitme cihazı pili', sortOrder: 1 },
-        { name: 'Varyant', value: 'Numara/renk daha sonra netleştirilecek', sortOrder: 2 },
+        {
+          name: 'Varyant',
+          value: 'Numara/renk daha sonra netleştirilecek',
+          sortOrder: 2,
+        },
       ],
     },
     {
       sku: 'AM-ISIT-CLEAN',
       slug: 'genel-medikal-isitme-cihazi-temizleme-seti',
       name: 'İşitme Cihazı Temizleme Seti',
-      description: 'İşitme cihazlarının bakım ve temizliği için örnek aksesuar kaydı. Set içeriği tedarikçi ürününe göre güncellenmelidir.',
+      description:
+        'İşitme cihazlarının bakım ve temizliği için örnek aksesuar kaydı. Set içeriği tedarikçi ürününe göre güncellenmelidir.',
       brandSlug: 'genel-medikal',
       categorySlug: 'isitme-cihazlari-aksesuarlar',
       vatRate: 10,

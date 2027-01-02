@@ -7,7 +7,27 @@ import { ModulePage } from "@/components/auth/module-page";
 import { BulkEditForm } from "@/components/catalog/bulk-edit-form";
 import { BulkPriceForm } from "@/components/catalog/bulk-price-form";
 import { usePermissions } from "@/hooks/use-permissions";
+import { WEB_STATUS_LABELS } from "@/lib/enum-labels";
 import { catalogService, type AdminProduct } from "@/services/admin-api.service";
+
+const WEB_FILTERS = {
+  all: { label: "Web: tümü", params: {} },
+  publishable: {
+    label: "Yayınlanabilir",
+    params: { webEnabled: false, webReady: true },
+  },
+  incomplete: { label: "Eksik bilgisi var", params: { webReady: false } },
+  draft: { label: WEB_STATUS_LABELS.DRAFT, params: { webStatus: "DRAFT" } },
+  ready: { label: WEB_STATUS_LABELS.READY, params: { webStatus: "READY" } },
+  published: {
+    label: WEB_STATUS_LABELS.PUBLISHED,
+    params: { webStatus: "PUBLISHED" },
+  },
+  unpublished: {
+    label: WEB_STATUS_LABELS.UNPUBLISHED,
+    params: { webStatus: "UNPUBLISHED" },
+  },
+} as const;
 
 export default function ProductsPage() {
   const { can } = usePermissions();
@@ -18,7 +38,7 @@ export default function ProductsPage() {
   const [activeFilter, setActiveFilter] = useState<"" | "true" | "false">("");
   const [selected, setSelected] = useState<string[]>([]);
 
-  const [webFilter, setWebFilter] = useState<"" | "true" | "false">("");
+  const [webFilter, setWebFilter] = useState<keyof typeof WEB_FILTERS>("all");
   const [pageSize, setPageSize] = useState(20);
   const [panel, setPanel] = useState<"pricing" | "edit" | null>(null);
   const togglePanel = (name: "pricing" | "edit") =>
@@ -40,7 +60,7 @@ export default function ProductsPage() {
           activeFilter === ""
             ? undefined
             : activeFilter === "true",
-        webEnabled: webFilter === "" ? undefined : webFilter === "true",
+        ...WEB_FILTERS[webFilter].params,
         sort: "newest",
       }),
   });
@@ -100,6 +120,14 @@ export default function ProductsPage() {
                 Toplu Aktarım
               </Link>
             )}
+            {can("product.update") && (
+              <Link
+                href="/products/images"
+                className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
+              >
+                Toplu Görsel
+              </Link>
+            )}
             {can("product.create") && (
               <Link
                 href="/products/new"
@@ -142,13 +170,15 @@ export default function ProductsPage() {
             value={webFilter}
             onChange={(e) => {
               setPage(1);
-              setWebFilter(e.target.value as "" | "true" | "false");
+              setWebFilter(e.target.value as keyof typeof WEB_FILTERS);
             }}
             className="rounded-md border border-slate-300 px-3 py-2 text-sm"
           >
-            <option value="">Web: tümü</option>
-            <option value="true">Web: yayında</option>
-            <option value="false">Web: taslak</option>
+            {Object.entries(WEB_FILTERS).map(([key, { label }]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
           </select>
           <select
             aria-label="Sayfadaki ürün sayısı"
@@ -215,7 +245,7 @@ export default function ProductsPage() {
                 onClick={() => togglePanel("edit")}
                 className="underline"
               >
-                Toplu düzenle
+                Web yayını / toplu düzenle
               </button>
             )}
           </div>
@@ -327,11 +357,15 @@ export default function ProductsPage() {
                       {product.posEnabled ? "Açık" : "Kapalı"}
                     </td>
                     <td className="px-3 py-2">
-                      {product.webEnabled ? (
-                        <span className="text-emerald-700">Yayında</span>
-                      ) : (
-                        <span className="text-slate-500">Taslak</span>
-                      )}
+                      <span
+                        className={
+                          product.webEnabled
+                            ? "text-emerald-700"
+                            : "text-slate-500"
+                        }
+                      >
+                        {WEB_STATUS_LABELS[product.webStatus ?? "DRAFT"]}
+                      </span>
                       {product.webMissing?.length ? (
                         <Link
                           href={`/products/${product.id}`}
@@ -339,6 +373,7 @@ export default function ProductsPage() {
                           className="block whitespace-nowrap text-xs text-amber-800 underline"
                         >
                           {product.webMissing.length} eksik bilgi
+                          {product.webEnabled ? " · mağazada görünmüyor" : ""}
                         </Link>
                       ) : null}
                     </td>

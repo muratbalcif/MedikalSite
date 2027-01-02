@@ -22,6 +22,17 @@ import { slugifyTr } from '../../common/utils/slug.util';
 import { AuditService } from '../audit/audit.service';
 import { InventoryService } from '../inventory/inventory.service';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  attributeKey,
+  canonicalValue,
+  insertInOrder,
+  TemplateField,
+  valueError,
+} from '../products/attribute-template';
+import {
+  AttributeTemplatesService,
+  toAttributeResponse,
+} from '../products/attribute-templates.service';
 import { defaultSeo } from '../products/product-web';
 import { importCode, normalizeImportRow } from './import-headers';
 import {
@@ -56,6 +67,7 @@ export class ImportsService {
     private readonly inventoryService: InventoryService,
     private readonly audit: AuditService,
     private readonly config: ConfigService<EnvironmentVariables, true>,
+    private readonly attributeTemplates: AttributeTemplatesService,
   ) {}
 
   private maxRows(): number {
@@ -226,7 +238,7 @@ export class ImportsService {
     // again would add the same stock twice.
     if (
       resumed &&
-      type !== ImportJobType.PRODUCTS &&
+      (type === ImportJobType.PRICES || type === ImportJobType.STOCK) &&
       job.rows.every((row) => ['VALID', 'INVALID'].includes(row.status))
     ) {
       throw new ConflictException(
@@ -319,13 +331,22 @@ export class ImportsService {
       orderBy: { rowNumber: 'asc' },
       take: 100,
     });
-    return rows.map(({ rowNumber, sku, status, errors, payload }) => ({
-      rowNumber,
-      sku,
-      name: (payload as { name?: string } | null)?.name ?? '',
-      status,
-      errors,
-    }));
+    return rows.map(({ rowNumber, sku, status, errors, payload }) => {
+      const { name, attribute, value } = (payload ?? {}) as {
+        name?: string;
+        attribute?: string;
+        value?: string;
+      };
+      return {
+        rowNumber,
+        sku,
+        name: name ?? '',
+        attribute,
+        value: typeof value === 'string' ? value : undefined,
+        status,
+        errors,
+      };
+    });
   }
 
   private rowError(error: unknown): string {
@@ -940,6 +961,205 @@ export class ImportsService {
       }
     });
     return this.finishJob(jobId, adminUserId, 'BULK_STOCK_UPDATE');
+  }
+
+  /**
+   * One row is one attribute: product code, name, value and unit. Rows only add
+   * or change values, attributes missing from the file stay as they are.
+   */
+  async createAttributeImportPreview(input: {
+    adminUserId: string;
+    filename: string;
+    buffer: Buffer;
+  }) {
+    const rows = this.parseSpreadsheet(input.buffer, input.filename).map(
+      normalizeImportRow,
+    );
+    if (rows.length > this.maxRows()) {
+      throw new BadRequestException(
+        `Dosyada en fazla ${this.maxRows()} satır olabilir`,
+      );
+    }
+    const skuOf = (raw: Record<string, string>) =>
+      (raw.sku ?? '').trim().toUpperCase();
+    const products = new Map(
+      (
+        await this.prisma.product.findMany({
+          where: { sku: { in: [...new Set(rows.map(skuOf))] } },
+          select: {
+            sku: true,
+            name: true,
+            categoryId: true,
+            attributes: true,
+          },
+        })
+      ).map((product) => [product.sku, product]),
+    );
+    const fields = new Map<string, Map<string, TemplateField>>();
+    for (const { categoryId } of products.values()) {
+      if (fields.has(categoryId)) continue;
+      const { template } =
+        await this.attributeTemplates.forCategory(categoryId);
+      fields.set(
+        categoryId,
+        new Map(template?.fields.map((field) => [field.key, field])),
+      );
+    }
+
+    const firstRow = new Map<string, number>();
+    const validated = rows.map((raw, index) => {
+      const rowNumber = index + 2;
+      const errors: string[] = [];
+      const sku = skuOf(raw);
+      const product = products.get(sku);
+      if (!sku) errors.push('Ürün kodu eksik');
+      else if (!product) errors.push('Ürün bulunamadı');
+      const attribute = (raw.attribute ?? '').trim();
+      const key = attributeKey(attribute);
+      if (!key) errors.push('Özellik adı eksik');
+      const field = product && fields.get(product.categoryId)?.get(key);
+      const given = (raw.value ?? '').trim();
+      const value = field ? canonicalValue(field, given) : given;
+      if (!value) errors.push('Değer eksik');
+      else if (field) {
+        const error = valueError(field, value);
+        if (error) errors.push(error);
+      }
+      const unit = (raw.unit ?? '').trim();
+      for (const [text, label, max] of [
+        [attribute, 'Özellik adı', 120],
+        [value, 'Değer', 255],
+        [unit, 'Birim', 30],
+      ] as const) {
+        if (text.length > max) {
+          errors.push(`${label} en fazla ${max} karakter olabilir`);
+        }
+      }
+      if (product && key) {
+        const first = firstRow.get(`${sku}:${key}`);
+        if (first) errors.push(`Aynı özellik ${first}. satırda da var`);
+        else firstRow.set(`${sku}:${key}`, rowNumber);
+      }
+      return {
+        rowNumber,
+        sku,
+        name: product?.name ?? '',
+        key,
+        attribute: field?.name ?? attribute,
+        value,
+        unit,
+        isUpdate: Boolean(
+          product?.attributes.some(
+            (stored) => toAttributeResponse(stored).key === key,
+          ),
+        ),
+        errors,
+      };
+    });
+
+    const valid = validated.filter((row) => row.errors.length === 0);
+    const updates = valid.filter((row) => row.isUpdate).length;
+    const job = await this.prisma.importJob.create({
+      data: {
+        type: ImportJobType.ATTRIBUTES,
+        filename: input.filename,
+        status: ImportJobStatus.READY,
+        totalRows: validated.length,
+        validRows: valid.length,
+        invalidRows: validated.length - valid.length,
+        newRows: valid.length - updates,
+        updateRows: updates,
+        createdBy: input.adminUserId,
+        preview: { rows: validated },
+        rows: {
+          createMany: {
+            data: validated.map((row, index) => ({
+              rowNumber: row.rowNumber,
+              sku: row.sku || null,
+              status: row.errors.length ? 'INVALID' : 'VALID',
+              errors: row.errors,
+              payload: { ...row, input: rows[index] },
+            })),
+          },
+        },
+      },
+    });
+    await this.audit.log({
+      adminUserId: input.adminUserId,
+      action: 'BULK_ATTRIBUTE_UPDATE',
+      entityType: 'ImportJob',
+      entityId: job.id,
+      metadata: { phase: 'preview', total: validated.length },
+    });
+    return this.getJob(job.id);
+  }
+
+  async confirmAttributeImport(jobId: string, adminUserId: string) {
+    const rows = await this.startJob(jobId, ImportJobType.ATTRIBUTES);
+    await this.runRows(rows, (row) =>
+      this.prisma.$transaction((tx) => this.writeAttributeRow(tx, row)),
+    );
+    return this.finishJob(jobId, adminUserId, 'BULK_ATTRIBUTE_UPDATE');
+  }
+
+  private async writeAttributeRow(
+    tx: Prisma.TransactionClient,
+    row: ImportRowResult,
+  ): Promise<void> {
+    const { sku, key, attribute, value, unit } = row.payload as {
+      sku: string;
+      key: string;
+      attribute: string;
+      value: string;
+      unit: string;
+    };
+    // Locked, so two imports at once cannot add the same attribute twice.
+    await tx.$queryRaw`SELECT id FROM products WHERE sku = ${sku} FOR UPDATE`;
+    const product = await tx.product.findUnique({
+      where: { sku },
+      select: {
+        id: true,
+        categoryId: true,
+        attributes: { orderBy: { sortOrder: 'asc' } },
+      },
+    });
+    if (!product) throw new NotFoundException(`Ürün bulunamadı: ${sku}`);
+    const stored = product.attributes.find(
+      (item) => toAttributeResponse(item).key === key,
+    );
+    if (stored) {
+      await tx.productAttribute.update({
+        where: { id: stored.id },
+        data: { key, value, unit: unit || undefined },
+      });
+      return this.closeRows(tx, [row.id], 'UPDATED');
+    }
+    if (product.attributes.length >= 50) {
+      throw new ConflictException('Bir üründe en fazla 50 özellik olabilir');
+    }
+    const { template } = await this.attributeTemplates.forCategory(
+      product.categoryId,
+    );
+    const fields = template?.fields ?? [];
+    const created = await tx.productAttribute.create({
+      data: {
+        productId: product.id,
+        key,
+        name: attribute,
+        value,
+        unit: unit || fields.find((field) => field.key === key)?.unit || null,
+      },
+    });
+    const ordered = insertInOrder(
+      product.attributes.map(toAttributeResponse),
+      toAttributeResponse(created),
+      fields,
+    );
+    for (const [sortOrder, { id, ...item }] of ordered.entries()) {
+      if (item.sortOrder === sortOrder) continue;
+      await tx.productAttribute.update({ where: { id }, data: { sortOrder } });
+    }
+    await this.closeRows(tx, [row.id], 'CREATED');
   }
 
   async getJob(id: string) {

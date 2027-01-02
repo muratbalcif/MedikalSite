@@ -20,6 +20,7 @@ import { PaymentExpirationService } from '../src/modules/payments/payment-expira
 import { OrderStatusService } from '../src/modules/orders/order-status.service';
 import { PrismaService } from '../src/modules/prisma/prisma.service';
 import { flushTestRedis } from './flush-redis';
+import { webReady } from './web-ready';
 
 type OrderBody = {
   id: string;
@@ -128,7 +129,7 @@ describe('Payments & Accounting (e2e)', () => {
         brandId: brand.id,
         categoryId: category.id,
         vatRate: 20,
-        webEnabled: true,
+        ...webReady,
         inventory: {
           create: { quantity: 50, reservedQuantity: 0, minimumQuantity: 0 },
         },

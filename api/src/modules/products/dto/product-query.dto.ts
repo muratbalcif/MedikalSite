@@ -1,6 +1,7 @@
 import {
   IsBoolean,
   IsEnum,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -13,6 +14,7 @@ import {
 import { Transform, Type } from 'class-transformer';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
+import { WEB_STATUSES, type WebStatus } from '../product-web';
 
 export enum ProductSort {
   NEWEST = 'newest',
@@ -137,6 +139,21 @@ export class AdminProductQueryDto extends PublicProductQueryDto {
   })
   @IsBoolean()
   webEnabled?: boolean;
+
+  @ApiPropertyOptional({ enum: WEB_STATUSES, description: 'Publishing state' })
+  @IsOptional()
+  @IsIn(WEB_STATUSES)
+  webStatus?: WebStatus;
+
+  @ApiPropertyOptional({
+    description: 'true: nothing missing for the web store, false: incomplete',
+  })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsBoolean()
+  webReady?: boolean;
 }
 
 export class ProductSearchQueryDto {

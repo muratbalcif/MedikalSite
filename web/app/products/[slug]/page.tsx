@@ -9,6 +9,11 @@ import { ProductContentSections } from "@/components/product/product-content-sec
 import { RelatedProductsSection } from "@/components/product/related-products";
 import { SafeProductHtml } from "@/components/product/safe-product-html";
 import { catalogService } from "@/services/catalog.service";
+import {
+  attributeText,
+  filledAttributes,
+  scriptJson,
+} from "@/lib/product-attributes";
 import type { ProductDetail } from "@/types/api";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -51,11 +56,22 @@ export default async function ProductDetailPage({ params }: Props) {
   const primary =
     product.images.find((image) => image.isPrimary) ?? product.images[0];
 
+  const attributes = filledAttributes(product.attributes);
+
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Product",
     name: product.name,
     sku: product.sku,
+    ...(attributes.length
+      ? {
+          additionalProperty: attributes.map((attribute) => ({
+            "@type": "PropertyValue",
+            name: attribute.name,
+            value: attributeText(attribute),
+          })),
+        }
+      : {}),
     brand: product.brand.name,
     image: product.images.map((image) => image.url),
     offers: product.price
@@ -89,11 +105,11 @@ export default async function ProductDetailPage({ params }: Props) {
     <div>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: scriptJson(jsonLd) }}
       />
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
+        dangerouslySetInnerHTML={{ __html: scriptJson(breadcrumbLd) }}
       />
       <Breadcrumb
         items={[
@@ -175,7 +191,7 @@ export default async function ProductDetailPage({ params }: Props) {
             </div>
           ) : null}
           <ProductContentSections
-            attributes={product.attributes}
+            attributes={attributes}
             compatibility={product.compatibility}
             technicalHtml={product.technicalHtml}
             compatibilityHtml={product.compatibilityHtml}
