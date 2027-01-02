@@ -11,6 +11,7 @@ describe('InventoryService.sellAvailableInTransaction', () => {
   const tx = {
     warehouse: { findFirst: jest.fn().mockResolvedValue({ id: 'w1' }) },
     inventory: { update: inventoryUpdate },
+    productCost: { findUnique: jest.fn(() => Promise.resolve(null)) },
     inventoryTransaction: {
       findFirst: jest.fn(),
       create: inventoryTxCreate,

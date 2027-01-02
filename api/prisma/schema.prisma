@@ -255,6 +255,8 @@ model Product {
   inventories        Inventory[]
   stockTransferItems StockTransferItem[]
   stockCountItems    StockCountItem[]
+  purchaseItems      PurchaseItem[]
+  cost               ProductCost?
   prices          ProductPrice[]
   customerPrices  CustomerPrice[]
   cartItems       CartItem[]
@@ -389,6 +391,7 @@ enum InventoryTransactionType {
   TRANSFER_OUT
   STOCK_COUNT_INCREASE
   STOCK_COUNT_DECREASE
+  PURCHASE_RETURN
 }
 
 enum PriceType {
@@ -419,6 +422,7 @@ model Warehouse {
   transfersOut StockTransfer[] @relation("TransferSource")
   transfersIn  StockTransfer[] @relation("TransferTarget")
   counts       StockCount[]
+  purchases    PurchaseInvoice[]
 
   @@index([isActive])
   @@map("warehouses")
@@ -474,8 +478,9 @@ model InventoryTransaction {
   quantity         Int
   previousQuantity Int
   newQuantity      Int
-  /// Cost of one piece, when the entry has one.
-  unitCost         Decimal?                 @db.Decimal(12, 2)
+  /// Cost of one piece without VAT: of an entry that has one, or the average
+  /// cost at the moment of a SALE (never changed afterwards).
+  unitCost         Decimal?                 @db.Decimal(14, 4)
   referenceType    String?
   referenceId      String?                  @db.Uuid
   /// Invoice or delivery note number of a manual entry.
@@ -496,7 +501,8 @@ model InventoryTransaction {
   /// DB: UNIQUE (productId, referenceId) WHERE type=RETURN AND referenceType=ORDER
   /// — see migration 20260918160000
   /// DB: UNIQUE (inventoryId, type, referenceId) for STOCK_ENTRY, STOCK_TRANSFER
-  /// and STOCK_COUNT — see migration 20270102200000
+  /// and STOCK_COUNT — see migration 20270102200000; for PURCHASE_ITEM and
+  /// PURCHASE_CANCEL — see migration 20270103090000
   @@map("inventory_transactions")
 }
 
@@ -1960,4 +1966,206 @@ model ExternalProductImport {
   @@index([importStatus, createdAt])
   @@index([importedProductId])
   @@map("external_product_imports")
+}
+
+/// Purchase cost without VAT over all warehouses. Kept apart from products so
+/// that no product response can show it by accident.
+model ProductCost {
+  productId   String   @id @db.Uuid
+  /// Moving weighted average.
+  averageCost Decimal  @db.Decimal(14, 4)
+  lastCost    Decimal  @db.Decimal(14, 4)
+  updatedAt   DateTime @updatedAt
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("product_costs")
+}
+
+model Supplier {
+  id          String   @id @default(uuid()) @db.Uuid
+  /// Shown as TED-00012.
+  number      Int      @unique @default(autoincrement())
+  name        String
+  contactName String?
+  taxOffice   String?
+  taxNumber   String?  @unique
+  phone       String?
+  email       String?
+  address     String?
+  notes       String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  invoices     PurchaseInvoice[]
+  payments     SupplierPayment[]
+  transactions SupplierTransaction[]
+
+  @@index([name])
+  @@index([isActive])
+  @@map("suppliers")
+}
+
+enum PurchaseType {
+  PURCHASE
+  RETURN
+}
+
+enum PurchaseStatus {
+  DRAFT
+  APPROVED
+  CANCELLED
+}
+
+/// A purchase invoice, or a return to the supplier that names its purchase.
+model PurchaseInvoice {
+  id            String         @id @default(uuid()) @db.Uuid
+  /// Shown as ALF-000123 (purchase) or AIF-000123 (return).
+  number        Int            @unique @default(autoincrement())
+  type          PurchaseType   @default(PURCHASE)
+  status        PurchaseStatus @default(DRAFT)
+  supplierId    String         @db.Uuid
+  warehouseId   String         @db.Uuid
+  /// The purchase a return belongs to.
+  originalId    String?        @db.Uuid
+  /// Number on the supplier's paper.
+  /// DB: unique per supplier and type while not cancelled.
+  invoiceNumber String?
+  invoiceDate   DateTime       @db.Date
+  dueDate       DateTime?      @db.Date
+  description   String?
+  returnReason  String?
+  /// Before discount and VAT.
+  subtotal      Decimal        @db.Decimal(14, 2)
+  discountTotal Decimal        @db.Decimal(14, 2)
+  taxTotal      Decimal        @db.Decimal(14, 2)
+  grandTotal    Decimal        @db.Decimal(14, 2)
+  /// The same request creates one document.
+  requestId     String         @unique @db.Uuid
+  createdById   String         @db.Uuid
+  approvedById  String?        @db.Uuid
+  approvedAt    DateTime?
+  cancelledById String?        @db.Uuid
+  cancelledAt   DateTime?
+  cancelReason  String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  supplier  Supplier          @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  warehouse Warehouse         @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  original  PurchaseInvoice?  @relation("PurchaseReturns", fields: [originalId], references: [id], onDelete: Restrict)
+  returns   PurchaseInvoice[] @relation("PurchaseReturns")
+  items     PurchaseItem[]
+  payments  SupplierPayment[]
+
+  @@index([supplierId])
+  @@index([warehouseId])
+  @@index([originalId])
+  @@index([status, type])
+  @@index([invoiceDate])
+  @@index([dueDate])
+  @@map("purchase_invoices")
+}
+
+model PurchaseItem {
+  id             String  @id @default(uuid()) @db.Uuid
+  invoiceId      String  @db.Uuid
+  position       Int
+  productId      String  @db.Uuid
+  /// The purchase line a return line takes back.
+  originalItemId String? @db.Uuid
+  quantity       Int
+  /// Without VAT, before discount.
+  unitPrice      Decimal @db.Decimal(14, 4)
+  discountRate   Decimal @default(0) @db.Decimal(5, 2)
+  taxRate        Decimal @db.Decimal(5, 2)
+  subtotal       Decimal @db.Decimal(14, 2)
+  discountAmount Decimal @db.Decimal(14, 2)
+  taxAmount      Decimal @db.Decimal(14, 2)
+  total          Decimal @db.Decimal(14, 2)
+  /// Net cost of one piece: after discount, without VAT.
+  unitCost       Decimal @db.Decimal(14, 4)
+
+  invoice      PurchaseInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  product      Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
+  originalItem PurchaseItem?   @relation("PurchaseReturnItems", fields: [originalItemId], references: [id], onDelete: Restrict)
+  returnItems  PurchaseItem[]  @relation("PurchaseReturnItems")
+
+  @@index([invoiceId])
+  @@index([productId])
+  @@index([originalItemId])
+  @@map("purchase_items")
+}
+
+enum SupplierPaymentMethod {
+  CASH
+  HAVALE
+  EFT
+  CREDIT_CARD
+  OTHER
+}
+
+model SupplierPayment {
+  id            String                @id @default(uuid()) @db.Uuid
+  /// Shown as TOD-000123.
+  number        Int                   @unique @default(autoincrement())
+  supplierId    String                @db.Uuid
+  /// Null = on account.
+  invoiceId     String?               @db.Uuid
+  paymentDate   DateTime              @db.Date
+  amount        Decimal               @db.Decimal(14, 2)
+  method        SupplierPaymentMethod
+  description   String?
+  requestId     String                @unique @db.Uuid
+  createdById   String                @db.Uuid
+  createdAt     DateTime              @default(now())
+  reversedById  String?               @db.Uuid
+  reversedAt    DateTime?
+  reverseReason String?
+
+  supplier Supplier         @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  invoice  PurchaseInvoice? @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  @@index([supplierId])
+  @@index([invoiceId])
+  @@index([paymentDate])
+  @@map("supplier_payments")
+}
+
+enum SupplierTransactionType {
+  PURCHASE
+  PAYMENT
+  RETURN
+  DEBIT_ADJUSTMENT
+  CREDIT_ADJUSTMENT
+}
+
+/// Supplier ledger. Rows are never changed or deleted (DB trigger); a mistake
+/// gets a reversal row. What is owed = sum(credit) - sum(debit).
+model SupplierTransaction {
+  id          String                  @id @default(uuid()) @db.Uuid
+  /// Keeps the order of rows written at the same moment.
+  sequence    Int                     @unique @default(autoincrement())
+  supplierId  String                  @db.Uuid
+  type        SupplierTransactionType
+  date        DateTime                @db.Date
+  debit       Decimal                 @default(0) @db.Decimal(14, 2)
+  credit      Decimal                 @default(0) @db.Decimal(14, 2)
+  description String
+  /// One row per source, e.g. INVOICE:{id}, PAYMENT:{id}, ADJUSTMENT:{requestId}.
+  reference   String                  @unique
+  /// Invoice or payment of the row.
+  documentId  String?                 @db.Uuid
+  reversalOfId String?                @unique @db.Uuid
+  createdById String                  @db.Uuid
+  createdAt   DateTime                @default(now())
+
+  supplier   Supplier             @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  reversalOf SupplierTransaction? @relation("SupplierReversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
+  reversedBy SupplierTransaction? @relation("SupplierReversal")
+
+  @@index([supplierId, date])
+  @@index([documentId])
+  @@map("supplier_transactions")
 }

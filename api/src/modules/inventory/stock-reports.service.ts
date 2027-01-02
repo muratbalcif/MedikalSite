@@ -15,13 +15,6 @@ import { productSearch } from './stock-documents.service';
 
 const AVAILABLE = Prisma.sql`(i.quantity - i."reservedQuantity")`;
 
-/** The cost of the latest entry that recorded one. */
-const LAST_COST = Prisma.sql`
-  SELECT DISTINCT ON ("productId") "productId", "unitCost"
-  FROM inventory_transactions
-  WHERE "unitCost" IS NOT NULL
-  ORDER BY "productId", "createdAt" DESC`;
-
 const RETAIL = Prisma.sql`
   SELECT DISTINCT ON ("productId") "productId", price
   FROM product_prices
@@ -320,12 +313,12 @@ export class StockReportsService {
     >`
       SELECT w.id AS "warehouseId", w.name AS "warehouseName",
         sum(i.quantity)::int AS quantity,
-        COALESCE(sum(i.quantity * c."unitCost"), 0) AS "costValue",
+        COALESCE(sum(i.quantity * c."averageCost"), 0) AS "costValue",
         COALESCE(sum(i.quantity * r.price), 0) AS "retailValue",
-        count(*) FILTER (WHERE c."unitCost" IS NULL)::int AS "withoutCost"
+        count(*) FILTER (WHERE c."averageCost" IS NULL)::int AS "withoutCost"
       FROM inventories i
       JOIN warehouses w ON w.id = i."warehouseId"
-      LEFT JOIN (${LAST_COST}) c ON c."productId" = i."productId"
+      LEFT JOIN product_costs c ON c."productId" = i."productId"
       LEFT JOIN (${RETAIL}) r ON r."productId" = i."productId"
       WHERE i.quantity > 0 AND ${this.inScope(scope)}
       GROUP BY w.id, w.name

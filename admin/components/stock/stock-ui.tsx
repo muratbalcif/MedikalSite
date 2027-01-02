@@ -342,20 +342,61 @@ export function ProductPicker({
   warehouseId: string;
   onPick: (product: StockProduct) => void;
 }) {
+  return (
+    <SearchPicker
+      label="Ürün ekle"
+      placeholder={
+        warehouseId
+          ? "Barkod okutun veya ad / kod yazıp Enter'a basın"
+          : "Önce depo seçin"
+      }
+      emptyText="Ürün bulunamadı."
+      disabled={!warehouseId}
+      search={(q) => stockService.products(warehouseId, q)}
+      info={(product) => `${product.availableQuantity} adet`}
+      onPick={onPick}
+    />
+  );
+}
+
+type Found = {
+  id: string;
+  name: string;
+  exact?: boolean;
+  sku?: string;
+  barcode?: string | null;
+};
+export function SearchPicker<T extends Found>({
+  label,
+  placeholder,
+  emptyText,
+  disabled = false,
+  search: find,
+  info,
+  onPick,
+}: {
+  label: string;
+  placeholder: string;
+  emptyText: string;
+  disabled?: boolean;
+  search: (q: string) => Promise<T[]>;
+  info: (item: T) => string;
+  onPick: (item: T) => void;
+}) {
   const [text, setText] = useState("");
-  const [found, setFound] = useState<StockProduct[] | null>(null);
+  const [found, setFound] = useState<T[] | null>(null);
   const input = useRef<HTMLInputElement>(null);
-  const pick = (product: StockProduct) => {
-    onPick(product);
+  const pick = (item: T) => {
+    onPick(item);
     setText("");
     setFound(null);
     input.current?.focus();
   };
   const search = useMutation({
-    mutationFn: (q: string) => stockService.products(warehouseId, q),
-    onSuccess: (products) => {
-      if (products.length === 1 && products[0]!.exact) pick(products[0]!);
-      else setFound(products);
+    mutationFn: find,
+    onSuccess: (items) => {
+      if (items.length === 1 && items[0]!.exact) pick(items[0]!);
+      else setFound(items);
     },
   });
   return (
@@ -368,46 +409,42 @@ export function ProductPicker({
         }}
       >
         <label className="block flex-1 text-sm text-slate-700">
-          Ürün ekle
+          {label}
           <input
             ref={input}
             className={clsx(fieldClass, "mt-1")}
-            placeholder={
-              warehouseId
-                ? "Barkod okutun veya ad / kod yazıp Enter'a basın"
-                : "Önce depo seçin"
-            }
-            disabled={!warehouseId}
+            placeholder={placeholder}
+            disabled={disabled}
             autoComplete="off"
             value={text}
             onChange={(e) => setText(e.target.value)}
           />
         </label>
-        <Button type="submit" disabled={!warehouseId || search.isPending}>
+        <Button type="submit" disabled={disabled || search.isPending}>
           {search.isPending ? "Aranıyor…" : "Ara"}
         </Button>
       </form>
       {search.error ? (
         <Notice tone="error">{errorText(search.error)}</Notice>
       ) : found?.length === 0 ? (
-        <Notice tone="warning">Ürün bulunamadı.</Notice>
+        <Notice tone="warning">{emptyText}</Notice>
       ) : found ? (
         <ul className="max-h-72 divide-y divide-slate-100 overflow-auto rounded-lg border border-slate-200 bg-white">
-          {found.map((product) => (
-            <li key={product.id}>
+          {found.map((item) => (
+            <li key={item.id}>
               <button
                 type="button"
                 className="flex min-h-11 w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-slate-50"
-                onClick={() => pick(product)}
+                onClick={() => pick(item)}
               >
                 <span>
-                  {product.name}
+                  {item.name}
                   <span className="block text-xs text-slate-500">
-                    {[product.sku, product.barcode].filter(Boolean).join(" · ")}
+                    {[item.sku, item.barcode].filter(Boolean).join(" · ")}
                   </span>
                 </span>
                 <span className="whitespace-nowrap text-slate-600">
-                  {product.availableQuantity} adet
+                  {info(item)}
                 </span>
               </button>
             </li>

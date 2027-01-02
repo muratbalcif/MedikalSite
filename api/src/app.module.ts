@@ -23,6 +23,7 @@ import { HealthModule } from './modules/health/health.module';
 import { HomepageModule } from './modules/homepage/homepage.module';
 import { ImportsModule } from './modules/imports/imports.module';
 import { InventoryModule } from './modules/inventory/inventory.module';
+import { PurchasingModule } from './modules/purchasing/purchasing.module';
 import { InvoicesModule } from './modules/invoices/invoices.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { OrdersModule } from './modules/orders/orders.module';
@@ -86,6 +87,7 @@ import { EnvironmentVariables } from './config/env.validation';
     CategoriesModule,
     BrandsModule,
     InventoryModule,
+    PurchasingModule,
     CampaignsModule,
     PricingModule,
     CouponsModule,

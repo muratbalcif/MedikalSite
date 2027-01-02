@@ -77,6 +77,8 @@ function fakeDatabase() {
         return Promise.resolve({ ...Object.assign(row, data) });
       },
     },
+    // Costs are checked on a real database in purchasing.e2e-spec.
+    productCost: { findUnique: () => Promise.resolve(null) },
     inventoryTransaction: {
       create: ({ data }: Row) => Promise.resolve(db.moves.push(data)),
       findMany: ({ where }: Row) =>

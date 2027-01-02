@@ -31,6 +31,6 @@ import { WarehousesService } from './warehouses.service';
     StockReportsService,
     WarehousesService,
   ],
-  exports: [InventoryService, StockAccessService],
+  exports: [InventoryService, StockAccessService, StockDocumentsService],
 })
 export class InventoryModule {}

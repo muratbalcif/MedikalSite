@@ -18,6 +18,15 @@ export const ADMIN_PERMISSION_CODES = [
   'stock.count',
   'stock.report',
   'warehouse.manage',
+  'supplier.read',
+  'supplier.write',
+  'supplier.payment',
+  'supplier.report',
+  'purchasing.read',
+  'purchasing.write',
+  'purchasing.approve',
+  'purchasing.cancel',
+  'purchasing.return',
   'pricing.read',
   'pricing.create',
   'pricing.update',
@@ -123,6 +132,10 @@ export const STOCK_MANAGER_PERMISSION_CODES = [
   'import.read',
   'import.create',
   'product.read',
+  // Drafts only: approving and paying belong to accounting.
+  'supplier.read',
+  'purchasing.read',
+  'purchasing.write',
 ] as const;
 
 export const CUSTOMER_MANAGER_PERMISSION_CODES = [
@@ -149,6 +162,15 @@ export const ACCOUNTING_PERMISSION_CODES = [
   'invoice.read',
   'invoice.create',
   'invoice.update',
+  'supplier.read',
+  'supplier.write',
+  'supplier.payment',
+  'supplier.report',
+  'purchasing.read',
+  'purchasing.write',
+  'purchasing.approve',
+  'purchasing.cancel',
+  'purchasing.return',
 ] as const;
 
 /** Windows POS cashier — sell / read / refund; discount optional via role. */
