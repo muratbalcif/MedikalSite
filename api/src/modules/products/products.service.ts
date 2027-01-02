@@ -590,6 +590,14 @@ export class ProductsService {
     return { slug, available: slug === text };
   }
 
+  /** One above the highest ST code, closed products included; gaps are not reused. */
+  async nextSku(): Promise<{ sku: string }> {
+    const [{ last }] = await this.prisma.$queryRaw<[{ last: number | null }]>`
+      SELECT MAX(SUBSTRING(sku FROM 3)::int) AS last
+      FROM products WHERE sku ~ '^ST[0-9]{5,9}$'`;
+    return { sku: `ST${String((last ?? 0) + 1).padStart(5, '0')}` };
+  }
+
   async findAdminById(id: string): Promise<ProductDetailDto> {
     const product = await this.prisma.product.findUnique({
       where: { id },

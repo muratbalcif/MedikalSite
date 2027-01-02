@@ -333,4 +333,39 @@ describe('Catalog (e2e)', () => {
       ),
     ).toBe(false);
   });
+
+  it('suggests the next ST code, counting closed products', async () => {
+    const next = async () =>
+      (
+        (
+          await request(app.getHttpServer())
+            .get('/api/v1/admin/products/next-sku')
+            .set('Authorization', `Bearer ${adminToken}`)
+            .expect(200)
+        ).body as { sku: string }
+      ).sku;
+    const first = await next();
+    expect(first).toMatch(/^ST\d{5,}$/);
+
+    const { brandId, categoryId } = await prisma.product.findFirstOrThrow();
+    const created = await prisma.product.createManyAndReturn({
+      data: [first, `ST-${suffix}`, `ST${suffix}`].map((sku, i) => ({
+        sku,
+        name: `SKU ${suffix} ${i}`,
+        slug: `sku-${suffix}-${i}`,
+        vatRate: 20,
+        active: false,
+        brandId,
+        categoryId,
+      })),
+    });
+    const second = await next();
+    await prisma.product.deleteMany({
+      where: { id: { in: created.map((p) => p.id) } },
+    });
+    expect(Number(second.slice(2))).toBe(Number(first.slice(2)) + 1);
+    await request(app.getHttpServer())
+      .get('/api/v1/admin/products/next-sku')
+      .expect(401);
+  });
 });
