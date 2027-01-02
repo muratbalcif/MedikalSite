@@ -19,18 +19,18 @@ const SAMPLE_BY_KIND: Record<
     href: "/samples/ornek-urun-aktarimi.xlsx",
     label: "Örnek ürün Excel indir",
     columns:
-      "sku, name, brand, category, vatRate, retailPrice, campaignPrice, wholesalePrice, corporatePrice, stock, minimumStock, active, slug, barcode, description",
+      "Ürün Kodu, Ürün Adı, Marka, Kategori, KDV Oranı, Perakende Fiyatı, Kampanya Fiyatı, Toptan Fiyatı, Kurumsal Fiyatı, Stok, Minimum Stok, Aktif (Evet | Hayır), URL Adresi, Barkod, Açıklama",
   },
   prices: {
     href: "/samples/ornek-fiyat-guncelleme.xlsx",
     label: "Örnek fiyat Excel indir",
     columns:
-      "sku, priceType (RETAIL=Perakende | CAMPAIGN=Kampanya | WHOLESALE=Toptan | CORPORATE=Kurumsal), price, validFrom, validTo",
+      "Ürün Kodu, Fiyat Tipi (Perakende | Kampanya | Toptan | Kurumsal), Fiyat, Başlangıç Tarihi, Bitiş Tarihi (YYYY-AA-GG)",
   },
   stock: {
     href: "/samples/ornek-stok-guncelleme.xlsx",
     label: "Örnek stok Excel indir",
-    columns: "sku, quantity, operation (SET|INCREASE|DECREASE), reason",
+    columns: "Ürün Kodu, Miktar, İşlem (Eşitle | Artır | Azalt), Neden",
   },
 };
 
@@ -138,11 +138,11 @@ export function ImportFlow({
               <table className="min-w-full text-left text-xs">
                 <thead className="bg-slate-50">
                   <tr>
-                    <th className="px-2 py-2">Row</th>
-                    <th className="px-2 py-2">SKU</th>
-                    <th className="px-2 py-2">Name</th>
-                    <th className="px-2 py-2">Status</th>
-                    <th className="px-2 py-2">Errors</th>
+                    <th className="px-2 py-2">Satır</th>
+                    <th className="px-2 py-2">Ürün Kodu</th>
+                    <th className="px-2 py-2">Ürün Adı</th>
+                    <th className="px-2 py-2">Durum</th>
+                    <th className="px-2 py-2">Hatalar</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -157,10 +157,10 @@ export function ImportFlow({
                       <td className="px-2 py-1">{String(row.name ?? "")}</td>
                       <td className="px-2 py-1">
                         {Array.isArray(row.errors) && row.errors.length > 0
-                          ? "Invalid"
-                          : row.isUpdate
-                            ? "Update"
-                            : "New"}
+                          ? "Hatalı"
+                          : row.isUpdate || kind === "stock"
+                            ? "Güncelleme"
+                            : "Yeni"}
                       </td>
                       <td className="px-2 py-1 text-red-700">
                         {Array.isArray(row.errors)
@@ -180,7 +180,7 @@ export function ImportFlow({
               onClick={() => confirmMutation.mutate(job.id)}
               className="rounded-md bg-[#16324f] px-4 py-2 text-sm text-white disabled:opacity-40"
             >
-              {confirmMutation.isPending ? "İşleniyor…" : "Import Başlat"}
+              {confirmMutation.isPending ? "İşleniyor…" : "Aktarımı Başlat"}
             </button>
             {(job.failedRows > 0 || job.invalidRows > 0) && (
               <button
@@ -195,11 +195,11 @@ export function ImportFlow({
                   })
                     .then((r) => r.text())
                     .then((text) => {
-                      const blob = new Blob([text], { type: "text/csv" });
+                      const blob = new Blob(["\ufeff", text], { type: "text/csv" });
                       const url = URL.createObjectURL(blob);
                       const a = document.createElement("a");
                       a.href = url;
-                      a.download = `import-errors-${job.id}.csv`;
+                      a.download = `aktarim-hatalari-${job.id}.csv`;
                       a.click();
                       URL.revokeObjectURL(url);
                     });

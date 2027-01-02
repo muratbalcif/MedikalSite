@@ -109,7 +109,7 @@ export default function CustomersPage() {
       const rows = parseCustomerImportCsv(importCsv);
       if (rows.length === 0) {
         throw new Error(
-          "Geçerli satır yok. firstName,lastName,email zorunlu.",
+          "Geçerli satır yok. Ad, Soyad ve E-posta zorunlu.",
         );
       }
       return customersAdminService.importRows(rows);
@@ -123,7 +123,7 @@ export default function CustomersPage() {
       const errored =
         res.results?.filter((r) => r.status === "error").length ?? 0;
       setImportResult(
-        `Import tamamlandı: ${created} oluşturuldu, ${skipped} atlandı, ${errored} hata.`,
+        `Aktarım tamamlandı: ${created} oluşturuldu, ${skipped} atlandı, ${errored} hata.`,
       );
       setImportCsv("");
       void queryClient.invalidateQueries({ queryKey: ["admin-customers"] });
@@ -131,7 +131,7 @@ export default function CustomersPage() {
     onError: (err: Error) => {
       setImportResult(null);
       setImportError(
-        err instanceof ApiError ? err.message : err.message || "Import başarısız",
+        err instanceof ApiError ? err.message : err.message || "Aktarım başarısız",
       );
     },
   });
@@ -171,7 +171,7 @@ export default function CustomersPage() {
                   }}
                   className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-50"
                 >
-                  {showImport ? "Import kapat" : "CSV Import"}
+                  {showImport ? "Aktarımı kapat" : "CSV ile aktar"}
                 </button>
               </>
             ) : null}
@@ -188,7 +188,7 @@ export default function CustomersPage() {
               }}
               className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-50"
             >
-              CSV Export
+              CSV indir
             </button>
           </div>
         </div>
@@ -215,10 +215,10 @@ export default function CustomersPage() {
             }}
           >
             <p className="text-sm font-medium text-slate-700">
-              Müşteri CSV import
+              Müşterileri CSV ile aktar
             </p>
             <p className="text-xs text-slate-500">
-              Kolonlar: firstName,lastName,email,phone,userType,companyName,taxNumber,taxOffice
+              Kolonlar: Ad,Soyad,E-posta,Telefon,Müşteri Tipi,Firma Adı,Vergi No,Vergi Dairesi
               — kurumsal için company/tax alanları zorunlu. Şifre gönderilmez;
               aktivasyon e-postası kuyruğa alınır.
             </p>
@@ -228,7 +228,7 @@ export default function CustomersPage() {
               value={importCsv}
               onChange={(e) => setImportCsv(e.target.value)}
               placeholder={
-                "firstName,lastName,email,phone,userType,companyName,taxNumber,taxOffice\nAli,Yılmaz,ali@example.com,555,CORPORATE,ACME,123,Kadıköy"
+                "Ad,Soyad,E-posta,Telefon,Müşteri Tipi,Firma Adı,Vergi No,Vergi Dairesi\nAli,Yılmaz,ali@example.com,555,Kurumsal,ACME,123,Kadıköy"
               }
               className="w-full rounded border px-3 py-2 font-mono text-xs"
             />
@@ -240,7 +240,7 @@ export default function CustomersPage() {
               disabled={importMutation.isPending}
               className="rounded-md bg-[#16324f] px-3 py-2 text-sm text-white disabled:opacity-50"
             >
-              {importMutation.isPending ? "İçe aktarılıyor…" : "Import et"}
+              {importMutation.isPending ? "İçe aktarılıyor…" : "Aktar"}
             </button>
           </form>
         ) : null}

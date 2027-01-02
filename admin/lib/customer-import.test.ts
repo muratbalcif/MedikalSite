@@ -14,6 +14,20 @@ Ayşe,Demir,ayse@example.com,,,
     assert.equal(rows[1]?.userType, undefined);
   });
 
+  it("parses Turkish headers and customer types", () => {
+    const rows = parseCustomerImportCsv(`Ad,Soyad,E-posta,Telefon,Müşteri Tipi,Firma Adı,Vergi No,Vergi Dairesi
+Ali,Yılmaz,ali@example.com,555,Kurumsal,ACME,123,Kadıköy
+Ayşe,Demir,ayse@example.com,,BİREYSEL
+`);
+    assert.deepEqual(
+      rows.map((row) => [row.firstName, row.userType]),
+      [
+        ["Ali", "CORPORATE"],
+        ["Ayşe", "INDIVIDUAL"],
+      ],
+    );
+  });
+
   it("parses headerless rows", () => {
     const rows = parseCustomerImportCsv("John,Doe,john@example.com");
     assert.equal(rows.length, 1);

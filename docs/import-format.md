@@ -4,33 +4,33 @@ All bulk imports: **upload → parse → validate → preview → confirm → re
 
 Nothing is written to catalog tables until **confirm**.
 
+Files use Turkish column headers. The English names in parentheses, and the codes RETAIL, SET, INCREASE etc., still work. Headers live in `import-headers.ts`.
+
 ## Product import columns
 
 | Column | Required | Notes |
 |--------|----------|-------|
-| sku | yes | Unique upsert key (uppercase) |
-| barcode | no | Must be unique if set |
-| name | yes | |
-| description | no | |
-| brand | yes | Brand **name** or **slug** |
-| category | yes | Category **name** or **slug** |
-| vatRate | no | 0–100, default 20 |
-| retailPrice | no | Decimal ≥ 0 |
-| campaignPrice | no | Decimal ≥ 0 |
-| wholesalePrice | no | Decimal ≥ 0 |
-| corporatePrice | no | Decimal ≥ 0 |
-| stock | no | Absolute SET quantity ≥ 0 |
-| minimumStock | no | ≥ 0 |
-| active | no | true/false/1/0/yes/no |
-| slug | no | Auto from name (TR-normalized) if empty |
+| Ürün Kodu (`sku`) | yes | Unique upsert key (uppercase) |
+| Barkod (`barcode`) | no | Must be unique if set |
+| Ürün Adı (`name`) | yes | |
+| Açıklama (`description`) | no | |
+| Marka (`brand`) | yes | Brand **name** or **slug** |
+| Kategori (`category`) | yes | Category **name** or **slug** |
+| KDV Oranı (`vatRate`) | no | 0–100, default 20 |
+| Perakende Fiyatı (`retailPrice`) | no | Decimal ≥ 0 |
+| Kampanya Fiyatı (`campaignPrice`) | no | Decimal ≥ 0 |
+| Toptan Fiyatı (`wholesalePrice`) | no | Decimal ≥ 0 |
+| Kurumsal Fiyatı (`corporatePrice`) | no | Decimal ≥ 0 |
+| Stok (`stock`) | no | Absolute SET quantity ≥ 0 |
+| Minimum Stok (`minimumStock`) | no | ≥ 0 |
+| Aktif (`active`) | no | Evet/Hayır, true/false, 1/0 |
+| URL Adresi (`slug`) | no | Auto from name (TR-normalized) if empty |
 
 ### Validation errors (examples)
 
-- Row 17: SKU missing
-- Row 42: Invalid price
-- Brand not found / Category not found
-- Negative stock / Invalid VAT / Invalid boolean / Invalid slug
-- Duplicate SKU within file
+- Ürün kodu eksik / Ürün kodu dosyada tekrar ediyor
+- Fiyat geçersiz / KDV oranı geçersiz / Stok geçersiz
+- Marka bulunamadı / Kategori bulunamadı
 
 ### Upsert
 
@@ -41,20 +41,20 @@ Nothing is written to catalog tables until **confirm**.
 
 | Column | Required |
 |--------|----------|
-| sku | yes |
-| priceType | yes (RETAIL / CAMPAIGN / WHOLESALE / CORPORATE) |
-| price | yes (≥ 0) |
-| validFrom | no (ISO date) |
-| validTo | no (must be ≥ validFrom) |
+| Ürün Kodu (`sku`) | yes |
+| Fiyat Tipi (`priceType`) | yes (Perakende / Kampanya / Toptan / Kurumsal) |
+| Fiyat (`price`) | yes (≥ 0) |
+| Başlangıç Tarihi (`validFrom`) | no (ISO date) |
+| Bitiş Tarihi (`validTo`) | no (must be ≥ validFrom) |
 
 ## Stock import columns
 
 | Column | Required |
 |--------|----------|
-| sku | yes |
-| quantity | yes (≥ 0) |
-| operation | yes (SET / INCREASE / DECREASE) |
-| reason | no |
+| Ürün Kodu (`sku`) | yes |
+| Miktar (`quantity`) | yes (≥ 0) |
+| İşlem (`operation`) | yes (Eşitle / Artır / Azalt) |
+| Neden (`reason`) | no |
 
 DECREASE cannot exceed available stock. Every row creates an `InventoryTransaction`.
 
@@ -66,4 +66,4 @@ DECREASE cannot exceed available stock. Every row creates an `InventoryTransacti
 
 ## Error export
 
-`GET /admin/imports/:id/errors.csv` → `row,sku,error`
+`GET /admin/imports/:id/errors.csv` → `Satır,Ürün Kodu,Hata`

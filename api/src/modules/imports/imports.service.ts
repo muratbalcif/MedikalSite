@@ -15,6 +15,7 @@ import { slugifyTr, uniqueSlug } from '../../common/utils/slug.util';
 import { AuditService } from '../audit/audit.service';
 import { InventoryService } from '../inventory/inventory.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { importCode, normalizeImportRow } from './import-headers';
 import { parseSpreadsheet } from './spreadsheet';
 
 export type ProductImportRow = {
@@ -88,7 +89,7 @@ export class ImportsService {
     const rows = this.parseSpreadsheet(input.buffer, input.filename);
     if (rows.length > this.maxRows()) {
       throw new BadRequestException(
-        `Import exceeds MAX_IMPORT_ROWS (${this.maxRows()})`,
+        `Dosyada en fazla ${this.maxRows()} satır olabilir`,
       );
     }
 
@@ -197,7 +198,7 @@ export class ImportsService {
             where: { jobId, rowNumber: row.rowNumber },
             data: {
               status: 'FAILED',
-              errors: ['Import failed for this row'],
+              errors: ['Bu satır aktarılamadı'],
             },
           });
         }
@@ -393,84 +394,69 @@ export class ImportsService {
     const result: ValidatedProductRow[] = [];
 
     for (let i = 0; i < rawRows.length; i += 1) {
-      const raw = this.normalizeKeys(rawRows[i]);
+      const raw = normalizeImportRow(rawRows[i]);
       const rowNumber = i + 2; // header = 1
       const errors: string[] = [];
       const sku = (raw.sku ?? '').trim().toUpperCase();
-      if (!sku) errors.push('SKU missing');
-      if (sku && skusInFile.has(sku)) errors.push('SKU duplicate in file');
+      if (!sku) errors.push('Ürün kodu eksik');
+      if (sku && skusInFile.has(sku))
+        errors.push('Ürün kodu dosyada tekrar ediyor');
       if (sku) skusInFile.add(sku);
 
       const name = (raw.name ?? '').trim();
-      if (!name) errors.push('Name missing');
+      if (!name) errors.push('Ürün adı eksik');
 
       const brandKey = (raw.brand ?? '').trim().toLowerCase();
       const brand = brandByKey.get(brandKey);
-      if (!brand) errors.push('Brand not found');
+      if (!brand) errors.push('Marka bulunamadı');
 
       const categoryKey = (raw.category ?? '').trim().toLowerCase();
       const category = categoryByKey.get(categoryKey);
-      if (!category) errors.push('Category not found');
+      if (!category) errors.push('Kategori bulunamadı');
 
-      const vatRate = this.parseNumber(raw.vatrate ?? raw.vatRate ?? '20');
+      const vatRate = this.parseNumber(raw.vatrate ?? '20');
       if (vatRate == null || vatRate < 0 || vatRate > 100) {
-        errors.push('Invalid VAT');
+        errors.push('KDV oranı geçersiz');
       }
 
-      const retailPrice = this.parseOptionalNumber(
-        raw.retailprice ?? raw.retailPrice,
-      );
-      if (raw.retailprice || raw.retailPrice) {
+      const retailPrice = this.parseOptionalNumber(raw.retailprice);
+      if (raw.retailprice) {
         if (retailPrice == null || retailPrice < 0)
-          errors.push('Invalid price');
+          errors.push('Fiyat geçersiz');
       }
-      const campaignPrice = this.parseOptionalNumber(
-        raw.campaignprice ?? raw.campaignPrice,
-      );
-      if (
-        (raw.campaignprice || raw.campaignPrice) &&
-        (campaignPrice == null || campaignPrice < 0)
-      ) {
-        errors.push('Invalid campaign price');
+      const campaignPrice = this.parseOptionalNumber(raw.campaignprice);
+      if (raw.campaignprice && (campaignPrice == null || campaignPrice < 0)) {
+        errors.push('Kampanya fiyatı geçersiz');
       }
-      const wholesalePrice = this.parseOptionalNumber(
-        raw.wholesaleprice ?? raw.wholesalePrice,
-      );
+      const wholesalePrice = this.parseOptionalNumber(raw.wholesaleprice);
       if (
-        (raw.wholesaleprice || raw.wholesalePrice) &&
+        raw.wholesaleprice &&
         (wholesalePrice == null || wholesalePrice < 0)
       ) {
-        errors.push('Invalid wholesale price');
+        errors.push('Toptan fiyatı geçersiz');
       }
-      const corporatePrice = this.parseOptionalNumber(
-        raw.corporateprice ?? raw.corporatePrice,
-      );
+      const corporatePrice = this.parseOptionalNumber(raw.corporateprice);
       if (
-        (raw.corporateprice || raw.corporatePrice) &&
+        raw.corporateprice &&
         (corporatePrice == null || corporatePrice < 0)
       ) {
-        errors.push('Invalid corporate price');
+        errors.push('Kurumsal fiyatı geçersiz');
       }
 
       const stock = this.parseOptionalInt(raw.stock);
       if (raw.stock && (stock == null || stock < 0))
-        errors.push('Negative stock');
-      const minimumStock = this.parseOptionalInt(
-        raw.minimumstock ?? raw.minimumStock,
-      );
-      if (
-        (raw.minimumstock || raw.minimumStock) &&
-        (minimumStock == null || minimumStock < 0)
-      ) {
-        errors.push('Invalid minimum stock');
+        errors.push('Stok geçersiz');
+      const minimumStock = this.parseOptionalInt(raw.minimumstock);
+      if (raw.minimumstock && (minimumStock == null || minimumStock < 0)) {
+        errors.push('Minimum stok geçersiz');
       }
 
       const active = this.parseBoolean(raw.active ?? 'true');
-      if (active == null) errors.push('Invalid boolean');
+      if (active == null) errors.push('Aktif değeri geçersiz (Evet / Hayır)');
 
       let slug = (raw.slug ?? '').trim().toLowerCase();
       if (slug && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
-        errors.push('Invalid slug');
+        errors.push('URL adresi geçersiz');
       }
       if (!slug && name) {
         slug = slugifyTr(name);
@@ -528,7 +514,7 @@ export class ImportsService {
     const rows = this.parseSpreadsheet(input.buffer, input.filename);
     if (rows.length > this.maxRows()) {
       throw new BadRequestException(
-        `Import exceeds MAX_IMPORT_ROWS (${this.maxRows()})`,
+        `Dosyada en fazla ${this.maxRows()} satır olabilir`,
       );
     }
     const validated: Array<{
@@ -543,27 +529,28 @@ export class ImportsService {
     }> = [];
 
     for (let i = 0; i < rows.length; i += 1) {
-      const raw = this.normalizeKeys(rows[i]);
+      const raw = normalizeImportRow(rows[i]);
       const errors: string[] = [];
       const sku = (raw.sku ?? '').trim().toUpperCase();
-      if (!sku) errors.push('SKU missing');
+      if (!sku) errors.push('Ürün kodu eksik');
       const product = sku
         ? await this.prisma.product.findUnique({ where: { sku } })
         : null;
-      if (sku && !product) errors.push('Product not found');
-      const typeRaw = (raw.pricetype ?? raw.priceType ?? 'RETAIL')
-        .trim()
-        .toUpperCase();
+      if (sku && !product) errors.push('Ürün bulunamadı');
+      const typeRaw = importCode(raw.pricetype ?? 'RETAIL');
       const priceType = Object.values(PriceType).includes(typeRaw as PriceType)
         ? (typeRaw as PriceType)
         : null;
-      if (!priceType) errors.push('Invalid price type');
+      if (!priceType)
+        errors.push(
+          'Fiyat tipi geçersiz (Perakende / Kampanya / Toptan / Kurumsal)',
+        );
       const price = this.parseNumber(raw.price ?? '');
-      if (price == null || price < 0) errors.push('Invalid price');
-      const validFrom = (raw.validfrom ?? raw.validFrom ?? '').trim() || null;
-      const validTo = (raw.validto ?? raw.validTo ?? '').trim() || null;
+      if (price == null || price < 0) errors.push('Fiyat geçersiz');
+      const validFrom = (raw.validfrom ?? '').trim() || null;
+      const validTo = (raw.validto ?? '').trim() || null;
       if (validFrom && validTo && new Date(validFrom) > new Date(validTo)) {
-        errors.push('validFrom > validTo');
+        errors.push('Başlangıç tarihi bitiş tarihinden sonra');
       }
       validated.push({
         rowNumber: i + 2,
@@ -697,7 +684,7 @@ export class ImportsService {
     const rows = this.parseSpreadsheet(input.buffer, input.filename);
     if (rows.length > this.maxRows()) {
       throw new BadRequestException(
-        `Import exceeds MAX_IMPORT_ROWS (${this.maxRows()})`,
+        `Dosyada en fazla ${this.maxRows()} satır olabilir`,
       );
     }
     const validated: Array<{
@@ -710,28 +697,28 @@ export class ImportsService {
     }> = [];
 
     for (let i = 0; i < rows.length; i += 1) {
-      const raw = this.normalizeKeys(rows[i]);
+      const raw = normalizeImportRow(rows[i]);
       const errors: string[] = [];
       const sku = (raw.sku ?? '').trim().toUpperCase();
-      if (!sku) errors.push('SKU missing');
+      if (!sku) errors.push('Ürün kodu eksik');
       const product = sku
         ? await this.prisma.product.findUnique({
             where: { sku },
             include: { inventory: true },
           })
         : null;
-      if (sku && !product) errors.push('Product not found');
+      if (sku && !product) errors.push('Ürün bulunamadı');
       const quantity = this.parseOptionalInt(raw.quantity);
-      if (quantity == null || quantity < 0) errors.push('Invalid quantity');
-      const op = (raw.operation ?? 'SET').trim().toUpperCase();
+      if (quantity == null || quantity < 0) errors.push('Miktar geçersiz');
+      const op = importCode(raw.operation ?? 'SET');
       const operation =
         op === 'SET' || op === 'INCREASE' || op === 'DECREASE' ? op : null;
-      if (!operation) errors.push('Invalid operation');
+      if (!operation) errors.push('İşlem geçersiz (Eşitle / Artır / Azalt)');
       if (operation === 'DECREASE' && product?.inventory && quantity != null) {
         const available =
           product.inventory.quantity - product.inventory.reservedQuantity;
         if (quantity > available) {
-          errors.push('Decrease exceeds available stock');
+          errors.push('Azaltma mevcut stoktan fazla');
         }
       }
       validated.push({
@@ -884,7 +871,7 @@ export class ImportsService {
   exportErrorsCsv(job: {
     rows: Array<{ rowNumber: number; sku: string | null; errors: string[] }>;
   }): string {
-    const lines = ['row,sku,error'];
+    const lines = ['Satır,Ürün Kodu,Hata'];
     for (const row of job.rows) {
       if (!row.errors.length) continue;
       for (const err of row.errors) {
@@ -894,20 +881,6 @@ export class ImportsService {
       }
     }
     return lines.join('\n');
-  }
-
-  private normalizeKeys(row: Record<string, string>): Record<string, string> {
-    const out: Record<string, string> = {};
-    for (const [key, value] of Object.entries(row)) {
-      out[
-        key
-          .trim()
-          .toLowerCase()
-          .replace(/[\s_]+/g, '')
-      ] = String(value ?? '').trim();
-      out[key.trim()] = String(value ?? '').trim();
-    }
-    return out;
   }
 
   private parseNumber(value: string): number | null {
