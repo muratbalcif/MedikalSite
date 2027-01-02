@@ -63,7 +63,7 @@ export function Sidebar() {
       ref={item === current ? active : undefined}
       aria-current={item === current ? "page" : undefined}
       className={clsx(
-        "block rounded-md px-3 py-2 text-sm transition-colors",
+        "flex min-h-11 items-center rounded-md px-3 py-2 text-sm transition-colors lg:min-h-9",
         item === current
           ? "bg-white/15 font-medium text-white"
           : "text-slate-300 hover:bg-white/5 hover:text-white",
