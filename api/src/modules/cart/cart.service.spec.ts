@@ -48,6 +48,7 @@ describe('CartService', () => {
     prisma.product.findUnique.mockResolvedValue({
       id: productId,
       active: true,
+      webEnabled: true,
     });
     inventoryService.getAvailableQuantity.mockResolvedValue(10);
     priceService.resolvePricesForProducts.mockResolvedValue(
@@ -79,6 +80,7 @@ describe('CartService', () => {
             slug: 'compressor',
             sku: 'SKU-1',
             active,
+            webEnabled: true,
             images: [],
           },
         },

@@ -30,6 +30,8 @@ import { PriceService } from '../pricing/pricing.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   CreatePosSaleDto,
+  PosCatalogPageDto,
+  PosCatalogQueryDto,
   PosProductLookupDto,
   PosRegisterDto,
   PosSaleResponseDto,
@@ -54,6 +56,30 @@ type PosSaleRow = Prisma.PosSaleGetPayload<{ include: typeof posSaleInclude }>;
 
 /** Max cart+line discount share of gross before requiring elevated controls (still needs pos.discount). */
 const MAX_DISCOUNT_RATIO = new Prisma.Decimal('0.5');
+
+const POS_SELLABLE = { active: true, posEnabled: true } as const;
+
+/** PostgreSQL does not match "ı" with "I", so "ışık" would miss "IŞIK". */
+function turkishCases(text: string): string[] {
+  const lower = text.toLocaleLowerCase('tr-TR');
+  const title = lower.replace(/(^|\s)\S/g, (c) => c.toLocaleUpperCase('tr-TR'));
+  return [...new Set([text, lower, title, text.toLocaleUpperCase('tr-TR')])];
+}
+
+const posProductSelect = {
+  id: true,
+  name: true,
+  sku: true,
+  barcode: true,
+  vatRate: true,
+  brand: { select: { name: true } },
+  category: { select: { id: true, name: true } },
+  inventory: { select: { quantity: true, reservedQuantity: true } },
+} satisfies Prisma.ProductSelect;
+
+type PosProductRecord = Prisma.ProductGetPayload<{
+  select: typeof posProductSelect;
+}>;
 
 @Injectable()
 export class PosService {
@@ -86,11 +112,12 @@ export class PosService {
   }
 
   async lookupProduct(
-    q: string,
+    q?: string,
     customerId?: string | null,
+    categoryId?: string,
   ): Promise<PosProductLookupDto[]> {
-    const query = q.trim();
-    if (!query) {
+    const query = q?.trim() ?? '';
+    if (!query && !categoryId) {
       throw new BadRequestException('Arama metni gerekli');
     }
 
@@ -108,60 +135,89 @@ export class PosService {
       }
     }
 
-    // Prefer exact barcode / SKU, then name contains.
-    const products = await this.prisma.product.findMany({
+    // Exact barcode / SKU first, on its own so the limit cannot cut it off.
+    const exact = query
+      ? await this.prisma.product.findMany({
+          where: {
+            ...POS_SELLABLE,
+            categoryId,
+            OR: [
+              { barcode: query },
+              { sku: { equals: query, mode: 'insensitive' } },
+            ],
+          },
+          select: posProductSelect,
+        })
+      : [];
+    const named = await this.prisma.product.findMany({
       where: {
-        active: true,
-        OR: [
-          { barcode: query },
-          { sku: { equals: query, mode: 'insensitive' } },
-          { name: { contains: query, mode: 'insensitive' } },
-        ],
+        ...POS_SELLABLE,
+        categoryId,
+        id: { notIn: exact.map((p) => p.id) },
+        OR: query
+          ? turkishCases(query).map((name) => ({
+              name: { contains: name, mode: 'insensitive' as const },
+            }))
+          : undefined,
       },
-      select: {
-        id: true,
-        name: true,
-        sku: true,
-        barcode: true,
-        vatRate: true,
-        brand: { select: { name: true } },
-        inventory: { select: { quantity: true, reservedQuantity: true } },
-      },
-      take: 25,
+      select: posProductSelect,
+      take: categoryId ? 100 : 25,
       orderBy: { name: 'asc' },
     });
+    const products = [...exact, ...named];
 
-    // Exact barcode first
-    products.sort((a, b) => {
-      const aExact =
-        a.barcode === query || a.sku.toLowerCase() === query.toLowerCase()
-          ? 0
-          : 1;
-      const bExact =
-        b.barcode === query || b.sku.toLowerCase() === query.toLowerCase()
-          ? 0
-          : 1;
-      return aExact - bExact;
+    return this.toPosProducts(products, customerContext);
+  }
+
+  /**
+   * Every sellable product with its guest price and stock, page by page. The
+   * POS keeps the result as its offline product list.
+   */
+  async catalog(query: PosCatalogQueryDto): Promise<PosCatalogPageDto> {
+    const rows = await this.prisma.product.findMany({
+      where: {
+        ...POS_SELLABLE,
+        id: query.cursor ? { gt: query.cursor } : undefined,
+      },
+      select: posProductSelect,
+      orderBy: { id: 'asc' },
+      take: query.limit + 1,
     });
+    const page = rows.slice(0, query.limit);
+    return {
+      items: await this.toPosProducts(page),
+      nextCursor: rows.length > query.limit ? page[page.length - 1].id : null,
+    };
+  }
 
-    const results: PosProductLookupDto[] = [];
-    for (const p of products) {
-      const resolved = await this.prices.resolvePrice(p.id, customerContext);
-      const available = p.inventory
-        ? p.inventory.quantity - p.inventory.reservedQuantity
-        : 0;
-      results.push({
+  private async toPosProducts(
+    products: PosProductRecord[],
+    context: { customerId?: string; userType?: UserType } = {},
+  ): Promise<PosProductLookupDto[]> {
+    const prices = await this.prices.resolvePricesForProducts(
+      products.map((p) => p.id),
+      context,
+    );
+    return products.map((p) => {
+      const price = prices.get(p.id);
+      return {
         id: p.id,
         name: p.name,
         sku: p.sku,
         barcode: p.barcode,
         vatRate: toMoneyString(p.vatRate),
-        unitPrice: resolved ? toMoneyString(resolved.amount) : null,
-        availableStock: Math.max(0, available),
+        unitPrice:
+          price && Number(price.amount) > 0
+            ? toMoneyString(price.amount)
+            : null,
+        availableStock: Math.max(
+          0,
+          (p.inventory?.quantity ?? 0) - (p.inventory?.reservedQuantity ?? 0),
+        ),
         brand: p.brand.name,
-      });
-    }
-    return results;
+        category: p.category,
+      };
+    });
   }
 
   async getSaleById(id: string): Promise<PosSaleResponseDto> {
@@ -269,7 +325,7 @@ export class PosService {
 
     const productIds = [...new Set(dto.items.map((i) => i.productId))];
     const products = await this.prisma.product.findMany({
-      where: { id: { in: productIds }, active: true },
+      where: { id: { in: productIds }, ...POS_SELLABLE },
       select: {
         id: true,
         name: true,
@@ -280,7 +336,15 @@ export class PosService {
     });
     const productById = new Map(products.map((p) => [p.id, p]));
     if (products.length !== productIds.length) {
-      throw new BadRequestException('Bir veya daha fazla ürün geçersiz');
+      const blocked = await this.prisma.product.findMany({
+        where: { id: { in: productIds.filter((id) => !productById.has(id)) } },
+        select: { name: true },
+      });
+      throw new BadRequestException(
+        blocked.length
+          ? `POS satışına kapalı ürün: ${blocked.map((p) => p.name).join(', ')}`
+          : 'Bir veya daha fazla ürün geçersiz',
+      );
     }
 
     // Merge duplicate product lines (barcode re-scan semantics).
@@ -322,7 +386,7 @@ export class PosService {
         productId,
         customerContext,
       );
-      if (!resolved) {
+      if (!resolved || Number(resolved.amount) <= 0) {
         throw new BadRequestException(
           `Ürün için fiyat bulunamadı: ${product.sku}`,
         );

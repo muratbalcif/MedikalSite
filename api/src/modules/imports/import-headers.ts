@@ -70,3 +70,29 @@ export function normalizeImportRow(
 export function importCode(value: string): string {
   return VALUES[slugifyTr(value)] ?? value.trim().toUpperCase();
 }
+
+/** Column titles of the sample files, in their order. */
+export const COLUMN_TITLES: Record<string, string> = {
+  sku: 'Ürün Kodu',
+  name: 'Ürün Adı',
+  brand: 'Marka',
+  category: 'Kategori',
+  vatrate: 'KDV Oranı',
+  retailprice: 'Perakende Fiyatı',
+  campaignprice: 'Kampanya Fiyatı',
+  wholesaleprice: 'Toptan Fiyatı',
+  corporateprice: 'Kurumsal Fiyatı',
+  stock: 'Stok',
+  minimumstock: 'Minimum Stok',
+  active: 'Aktif',
+  slug: 'URL Adresi',
+  barcode: 'Barkod',
+  description: 'Açıklama',
+  pricetype: 'Fiyat Tipi',
+  price: 'Fiyat',
+  validfrom: 'Başlangıç Tarihi',
+  validto: 'Bitiş Tarihi',
+  quantity: 'Miktar',
+  operation: 'İşlem',
+  reason: 'Neden',
+};

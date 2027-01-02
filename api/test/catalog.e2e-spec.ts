@@ -196,6 +196,16 @@ describe('Catalog (e2e)', () => {
       })
       .expect(201);
 
+    await request(app.getHttpServer())
+      .get(`/api/v1/products/${product.slug}`)
+      .expect(404);
+    await prisma.product.updateMany({
+      where: {
+        id: { in: [product.id, (relatedProduct.body as ProductBody).id] },
+      },
+      data: { webEnabled: true },
+    });
+
     const categories = await request(app.getHttpServer())
       .get('/api/v1/categories')
       .expect(200);

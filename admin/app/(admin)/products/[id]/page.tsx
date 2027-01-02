@@ -5,6 +5,7 @@ import { useParams, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ModulePage } from "@/components/auth/module-page";
+import { ProductChannels } from "@/components/catalog/product-channels";
 import { RichHtmlEditor } from "@/components/catalog/rich-html-editor";
 import {
   ProductAttributesEditor,
@@ -708,7 +709,7 @@ export default function ProductDetailPage() {
                     }}
                   />
                   <Field
-                    label="Meta title"
+                    label="SEO başlığı"
                     value={form.metaTitle}
                     onChange={(v) => {
                       setForm((f) => ({ ...f, metaTitle: v }));
@@ -716,7 +717,7 @@ export default function ProductDetailPage() {
                     }}
                   />
                   <label className="block text-sm">
-                    Meta description
+                    SEO açıklaması
                     <textarea
                       className="mt-1 w-full rounded-md border px-3 py-2"
                       rows={3}
@@ -756,6 +757,7 @@ export default function ProductDetailPage() {
               <p>Fiyat: {summary?.price ? `${summary.price} ₺` : "—"}</p>
               <p>Stok: {summary?.stock ?? 0}</p>
             </div>
+            <ProductChannels product={product} dirty={dirty} />
           </aside>
         </div>
       </div>

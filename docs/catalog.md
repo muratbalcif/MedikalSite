@@ -6,8 +6,22 @@ Production catalog architecture for FurkanSoğutma (API + Admin).
 
 - `Product`: SKU (unique), barcode, name, slug (unique), description, VAT, brand, category, `active`, SEO (`metaTitle`, `metaDescription`)
 - Soft delete only (`active=false`) — order history snapshots are never hard-deleted
-- Public catalog returns only `active=true`
+- Public catalog returns only `active=true` **and** `webEnabled=true`
 - Admin list supports server-side pagination, search (name/SKU/barcode/brand/category), filter, sort
+
+## Sales channels
+
+| Field | New product | Effect |
+|-------|-------------|--------|
+| `active` | true | Off: sold nowhere |
+| `posEnabled` | true | Found and sold at the POS |
+| `webEnabled` | false | Shown and sold in the web store |
+| `publishedAt` | empty | First publishing time |
+
+- `POST /admin/products/bulk-web` is the only way to publish. It skips products that miss a name, active category, retail price, description, image, SEO title or SEO description, and returns what is missing
+- `POST /admin/products/bulk-edit`: brand, category, POS state, SEO templates (`{ad}` `{marka}` `{kategori}` `{kod}`)
+- `POST /admin/inventory/bulk`: stock SET / INCREASE / DECREASE
+- Migration `20270102100000_product_channels` keeps every product that was public before it public
 
 ## Category
 

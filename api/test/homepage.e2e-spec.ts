@@ -124,6 +124,7 @@ describe('Homepage CMS (e2e)', () => {
           brandId: brand.id,
           categoryId: child.id,
           vatRate: 20,
+          webEnabled: true,
           prices: { create: { type: PriceType.RETAIL, price } },
         },
       });

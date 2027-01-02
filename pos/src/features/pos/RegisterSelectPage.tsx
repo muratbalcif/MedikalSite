@@ -29,12 +29,12 @@ export function RegisterSelectPage({
 
   return (
     <div className="flex h-full flex-col bg-[var(--bg)]">
-      <header className="flex items-center justify-between border-b border-[var(--border)] bg-white px-6 py-4">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] bg-white px-6 py-4">
         <div>
           <p className="text-sm font-semibold text-[var(--primary)]">Anamur Medikal POS</p>
           <h1 className="text-2xl font-bold">Kasa Seç</h1>
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-4">
           {windowsDownloadHref ? (
             <a
               href={windowsDownloadHref}
@@ -56,7 +56,7 @@ export function RegisterSelectPage({
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 p-6">
+      <main className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-4 overflow-auto p-6">
         {query.isLoading ? <p>Kasalar yükleniyor…</p> : null}
         {query.isError ? (
           <p className="text-[var(--error)]" role="alert">

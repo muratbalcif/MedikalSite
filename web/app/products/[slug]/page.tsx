@@ -17,13 +17,20 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   try {
     const product = (await catalogService.product(slug)) as ProductDetail;
+    const { metaTitle } = product;
+    const description =
+      product.metaDescription || product.description || product.name;
     return {
-      title: product.name,
-      description: product.description ?? product.name,
+      // A title written by hand is used as it is, without the site name suffix.
+      title:
+        metaTitle && metaTitle !== product.name
+          ? { absolute: metaTitle }
+          : product.name,
+      description,
       alternates: { canonical: `/products/${product.slug}` },
       openGraph: {
-        title: product.name,
-        description: product.description ?? undefined,
+        title: metaTitle || product.name,
+        description,
         images: product.images[0] ? [{ url: product.images[0].url }] : [],
       },
     };

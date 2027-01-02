@@ -22,6 +22,7 @@ import {
   CampaignOfferInput,
   selectBestCampaignOffer,
 } from './campaign-pricing.util';
+import { WEB_VISIBLE } from '../products/product-web';
 
 @Injectable()
 export class CampaignsService {
@@ -90,7 +91,7 @@ export class CampaignsService {
       throw new NotFoundException('Campaign not found');
     }
     const products = await this.prisma.campaignProduct.findMany({
-      where: { campaignId: campaign.id },
+      where: { campaignId: campaign.id, product: WEB_VISIBLE },
       include: {
         product: {
           select: { id: true, name: true, slug: true, sku: true },

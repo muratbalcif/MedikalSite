@@ -26,6 +26,8 @@ import { JwtAccessGuard } from '../auth/guards/jwt-access.guard';
 import { AuthenticatedUser } from '../auth/types/authenticated-user.type';
 import {
   AdjustStockDto,
+  BulkStockDto,
+  BulkStockResultDto,
   CriticalInventoryItemDto,
   InventoryResponseDto,
   InventoryTransactionResponseDto,
@@ -73,6 +75,17 @@ export class AdminInventoryController {
     @Query() query: PaginationQueryDto,
   ): Promise<PaginatedResponseDto<InventoryTransactionResponseDto>> {
     return this.inventoryService.getTransactions(productId, query);
+  }
+
+  @Post('bulk')
+  @Permissions('stock.update')
+  @ApiOperation({ summary: 'Same stock change for many products' })
+  @ApiOkResponse({ type: BulkStockResultDto })
+  bulk(
+    @Body() dto: BulkStockDto,
+    @Req() request: Request & { user: AuthenticatedUser },
+  ): Promise<BulkStockResultDto> {
+    return this.inventoryService.bulkUpdate(dto, request.user.id);
   }
 
   @Post(':productId/increase')

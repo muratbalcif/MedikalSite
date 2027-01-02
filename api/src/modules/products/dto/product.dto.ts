@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayNotEmpty,
   IsArray,
   IsBoolean,
   IsInt,
@@ -161,6 +162,11 @@ export class CreateProductDto {
   @IsBoolean()
   active?: boolean;
 
+  @ApiPropertyOptional({ description: 'Sellable at the POS' })
+  @IsOptional()
+  @IsBoolean()
+  posEnabled?: boolean;
+
   @ApiPropertyOptional({ example: 'Dijital ateş ölçer | ANAMUR ACİL MEDİKAL' })
   @IsOptional()
   @IsString()
@@ -276,6 +282,11 @@ export class UpdateProductDto {
   @IsBoolean()
   active?: boolean;
 
+  @ApiPropertyOptional({ description: 'Sellable at the POS' })
+  @IsOptional()
+  @IsBoolean()
+  posEnabled?: boolean;
+
   @ApiPropertyOptional({ nullable: true })
   @IsOptional()
   @IsString()
@@ -371,4 +382,65 @@ export class BulkProductStatusDto {
   @ApiProperty()
   @IsBoolean()
   active!: boolean;
+}
+
+class BulkProductsDto {
+  @ApiProperty({ type: [String] })
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(500)
+  @IsUUID('4', { each: true })
+  productIds!: string[];
+}
+
+export class BulkProductWebDto extends BulkProductsDto {
+  @ApiProperty({ description: 'true: publish, false: take down' })
+  @IsBoolean()
+  webEnabled!: boolean;
+}
+
+export class BulkSeoDto {
+  @ApiPropertyOptional({
+    example: '{ad} | {marka}',
+    description:
+      'Placeholders: {ad} {marka} {kategori} {kod}. Empty: product name.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  title?: string;
+
+  @ApiPropertyOptional({ description: 'Empty: start of the description' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  description?: string;
+
+  @ApiPropertyOptional({ description: 'Also replace filled-in SEO texts' })
+  @IsOptional()
+  @IsBoolean()
+  overwrite?: boolean;
+}
+
+export class BulkEditProductsDto extends BulkProductsDto {
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  categoryId?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  brandId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  posEnabled?: boolean;
+
+  @ApiPropertyOptional({ type: BulkSeoDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => BulkSeoDto)
+  seo?: BulkSeoDto;
 }

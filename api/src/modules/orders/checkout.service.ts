@@ -45,6 +45,7 @@ export class CheckoutService {
                 name: true,
                 sku: true,
                 active: true,
+                webEnabled: true,
                 vatRate: true,
               },
             },

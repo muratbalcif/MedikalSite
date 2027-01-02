@@ -8,12 +8,16 @@ export const BarcodeInput = forwardRef<
   }
 >(function BarcodeInput({ onSubmit, disabled }, ref) {
   const [value, setValue] = useState("");
+  // The field takes focus after every scan. On a tablet the keyboard would open
+  // each time and cover the cart, so it opens only when the field is tapped.
+  const [typing, setTyping] = useState(false);
 
   function submit() {
     const q = value.trim();
     if (!q) return;
     onSubmit(q);
     setValue("");
+    setTyping(false);
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
@@ -39,6 +43,9 @@ export const BarcodeInput = forwardRef<
           disabled={disabled}
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={onKeyDown}
+          inputMode={typing ? "text" : "none"}
+          onPointerDown={() => setTyping(true)}
+          onBlur={() => setTyping(false)}
           placeholder="Barkod okutun veya yazın + Enter"
           className="w-full rounded-xl border-2 border-[var(--primary)] px-4 py-3 text-lg outline-none focus:ring-4 focus:ring-[var(--primary)]/20"
           autoComplete="off"

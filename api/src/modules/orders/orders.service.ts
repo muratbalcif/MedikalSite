@@ -108,6 +108,7 @@ export class OrdersService {
                       name: true,
                       sku: true,
                       active: true,
+                      webEnabled: true,
                       vatRate: true,
                     },
                   },

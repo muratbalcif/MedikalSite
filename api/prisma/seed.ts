@@ -365,6 +365,8 @@ async function seedProduct(input: MedicalProductSeed): Promise<void> {
       categoryId: category.id,
       vatRate: new Prisma.Decimal(input.vatRate),
       active: true,
+      webEnabled: true,
+      publishedAt: new Date(),
       isFeatured: input.featured ?? false,
       attributes: { create: input.attributes },
       inventory: {

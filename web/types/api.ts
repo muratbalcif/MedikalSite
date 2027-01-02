@@ -20,6 +20,8 @@ export type ProductListItem = {
   name: string;
   slug: string;
   description: string | null;
+  metaTitle?: string | null;
+  metaDescription?: string | null;
   brand: { id: string; name: string; slug: string; logo: string | null };
   category: { id: string; name: string; slug: string };
   images: ProductImage[];

@@ -7,6 +7,7 @@ describe('calculateCheckoutLines', () => {
     name: 'Klima Motoru',
     sku: 'KM-001',
     active: true,
+    webEnabled: true,
     vatRate: new Prisma.Decimal(20),
   };
 

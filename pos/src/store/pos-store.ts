@@ -37,6 +37,8 @@ interface PosState {
   cartDiscountPercent: string;
   payments: PaymentDraft[];
   addProduct: (product: PosProductLookup) => void;
+  /** Brings cart lines to current prices; true when one changed. */
+  reprice: (products: PosProductLookup[]) => boolean;
   setQuantity: (productId: string, quantity: number) => void;
   increment: (productId: string) => void;
   decrement: (productId: string) => void;
@@ -93,6 +95,25 @@ export const usePosStore = create<PosState>((set, get) => ({
         selectedLineId: product.id,
       };
     });
+  },
+
+  reprice: (products) => {
+    const byId = new Map(products.map((p) => [p.id, p]));
+    let changed = false;
+    const cart = get().cart.map((line) => {
+      const product = byId.get(line.productId);
+      if (!product?.unitPrice) return line;
+      if (!money(product.unitPrice).equals(money(line.unitPrice))) {
+        changed = true;
+      }
+      return {
+        ...line,
+        unitPrice: product.unitPrice,
+        availableStock: product.availableStock,
+      };
+    });
+    set({ cart });
+    return changed;
   },
 
   setQuantity: (productId, quantity) => {

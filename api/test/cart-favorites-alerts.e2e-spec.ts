@@ -96,6 +96,7 @@ describe('Cart, Favorites & Product Alerts (e2e)', () => {
         brandId: brand.id,
         categoryId: category.id,
         vatRate: 20,
+        webEnabled: true,
         images: {
           create: [
             {
