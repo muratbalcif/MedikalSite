@@ -17,6 +17,7 @@ import { AuthService } from '../src/modules/auth/auth.service';
 import { OrderStatusService } from '../src/modules/orders/order-status.service';
 import { OrdersService } from '../src/modules/orders/orders.service';
 import { PrismaService } from '../src/modules/prisma/prisma.service';
+import { webReady } from './web-ready';
 
 type OrderBody = {
   id: string;
@@ -128,7 +129,7 @@ describe('Orders & Checkout (e2e)', () => {
         brandId: brand.id,
         categoryId: category.id,
         vatRate: 20,
-        webEnabled: true,
+        ...webReady,
         inventory: {
           create: {
             quantity: 5,

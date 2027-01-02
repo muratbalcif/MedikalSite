@@ -2,6 +2,7 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { usePermissions } from "@/hooks/use-permissions";
+import { WEB_STATUS_LABELS } from "@/lib/enum-labels";
 import { catalogService, type AdminProduct } from "@/services/admin-api.service";
 
 /** Where the product is sold: POS switch and web store publishing. */
@@ -45,12 +46,13 @@ export function ProductChannels({
       <p>
         Web mağazası:{" "}
         <strong className={product.webEnabled ? "text-emerald-700" : ""}>
-          {product.webEnabled
-            ? product.active
-              ? "Yayında"
-              : "Yayında değil (ürün pasif)"
-            : "Taslak"}
+          {WEB_STATUS_LABELS[product.webStatus ?? "DRAFT"]}
         </strong>
+        {product.webEnabled && missing.length ? (
+          <span className="block text-amber-900">
+            Eksik bilgi tamamlanana kadar mağazada görünmez.
+          </span>
+        ) : null}
         {product.webEnabled && product.publishedAt ? (
           <span className="block text-xs text-slate-500">
             {new Date(product.publishedAt).toLocaleString("tr-TR")}

@@ -1,5 +1,6 @@
 "use client";
 
+import { SITE_URL } from "@/lib/site-url";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { usePermissions } from "@/hooks/use-permissions";
@@ -7,10 +8,6 @@ import {
   homepageService,
   type HomepageRevision,
 } from "@/services/homepage.service";
-
-const SITE_URL =
-  process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ??
-  "http://localhost:3002";
 
 const STATUS_LABEL: Record<HomepageRevision["status"], string> = {
   DRAFT: "Taslak kaydı",

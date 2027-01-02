@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { attributeText } from "@/lib/product-attributes";
 
 type AccordionItemProps = {
   id: string;
@@ -37,7 +38,12 @@ function AccordionItem({ title, open, onToggle, children }: AccordionItemProps) 
 }
 
 type ProductContentSectionsProps = {
-  attributes: Array<{ id: string; name: string; value: string }>;
+  attributes: Array<{
+    id: string;
+    name: string;
+    value: string;
+    unit?: string | null;
+  }>;
   compatibility: Array<{
     id: string;
     manufacturer: string;
@@ -69,6 +75,7 @@ export function ProductContentSections({
 
   return (
     <div className="mt-8 space-y-3">
+      {hasTechnicalRows || hasTechnicalHtml ? (
       <AccordionItem
         id="technical"
         title="Teknik Özellikler"
@@ -77,7 +84,7 @@ export function ProductContentSections({
       >
         {hasTechnicalRows ? (
           <div className="overflow-x-auto rounded-lg border border-[var(--color-border)]">
-            <table className="min-w-full text-sm">
+            <table className="w-full text-sm">
               <tbody>
                 {attributes.map((attr, i) => (
                   <tr
@@ -94,8 +101,8 @@ export function ProductContentSections({
                     >
                       {attr.name}
                     </th>
-                    <td className="px-3 py-2.5 text-[var(--color-text)]">
-                      {attr.value}
+                    <td className="break-words px-3 py-2.5 text-[var(--color-text)]">
+                      {attributeText(attr)}
                     </td>
                   </tr>
                 ))}
@@ -110,12 +117,8 @@ export function ProductContentSections({
           </div>
         ) : null}
 
-        {!hasTechnicalRows && !hasTechnicalHtml ? (
-          <p className="text-sm text-[var(--color-secondary)]">
-            Bu ürün için teknik özellik bulunmuyor.
-          </p>
-        ) : null}
       </AccordionItem>
+      ) : null}
 
       <AccordionItem
         id="compatibility"

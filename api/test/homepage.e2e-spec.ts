@@ -9,6 +9,7 @@ import { AdminService } from '../src/modules/admin/admin.service';
 import { AuthService } from '../src/modules/auth/auth.service';
 import { PriceService } from '../src/modules/pricing/pricing.service';
 import { PrismaService } from '../src/modules/prisma/prisma.service';
+import { webReady } from './web-ready';
 
 type Section = {
   id: string;
@@ -124,7 +125,7 @@ describe('Homepage CMS (e2e)', () => {
           brandId: brand.id,
           categoryId: child.id,
           vatRate: 20,
-          webEnabled: true,
+          ...webReady,
           prices: { create: { type: PriceType.RETAIL, price } },
         },
       });

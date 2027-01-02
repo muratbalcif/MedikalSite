@@ -87,7 +87,15 @@ describe('FavoritesService', () => {
     const list = await service.list(userId);
     expect(list).toHaveLength(1);
     expect(prisma.favorite.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { userId } }),
+      expect.objectContaining({
+        where: expect.objectContaining({
+          userId,
+          product: expect.objectContaining({
+            active: true,
+            webEnabled: true,
+          }) as unknown,
+        }) as unknown,
+      }),
     );
   });
 

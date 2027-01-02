@@ -4,17 +4,25 @@ import type { WebPublishResult } from "@/services/admin-api.service";
 export function WebPublishResultList({
   result,
   published,
+  checkOnly = false,
 }: {
   result: WebPublishResult;
   published: boolean;
+  checkOnly?: boolean;
 }) {
+  const done = checkOnly
+    ? "yayınlanabilir (zaten yayında olanlar sayılmaz)"
+    : published
+      ? "web mağazasında yayınlandı"
+      : "web mağazasından kaldırıldı";
   return (
     <div role="status" className="space-y-2 text-sm">
       <p>
-        <strong>{result.updated}</strong> ürün{" "}
-        {published ? "web mağazasında yayınlandı" : "web mağazasından kaldırıldı"}
+        <strong>{result.updated}</strong> ürün {done}
         {result.skipped.length
-          ? `, ${result.skipped.length} ürün eksik bilgi yüzünden yayınlanmadı:`
+          ? `, ${result.skipped.length} ürün eksik bilgi yüzünden ${
+              checkOnly ? "yayınlanamaz" : "yayınlanmadı"
+            }:`
           : "."}
       </p>
       {result.skipped.length ? (

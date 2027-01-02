@@ -11,6 +11,7 @@ import { AuthService } from '../src/modules/auth/auth.service';
 import { AccountingService } from '../src/modules/payments/accounting.service';
 import { PrismaService } from '../src/modules/prisma/prisma.service';
 import { flushTestRedis } from './flush-redis';
+import { webReady } from './web-ready';
 
 /**
  * Production verification: request-id, rate limit, RBAC, IDOR, payment DTO hardening.
@@ -147,7 +148,7 @@ describe('Security hardening (e2e)', () => {
         brandId: brand.id,
         categoryId: category.id,
         vatRate: 20,
-        webEnabled: true,
+        ...webReady,
         inventory: {
           create: { quantity: 50, reservedQuantity: 0, minimumQuantity: 0 },
         },

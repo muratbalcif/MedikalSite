@@ -20,6 +20,13 @@ import {
 } from 'class-validator';
 import { Transform } from 'class-transformer';
 
+import { SLUG_PATTERN } from '../product-web';
+
+export const Trim = () =>
+  Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  );
+
 export class ProductImageInputDto {
   @ApiProperty({ example: 'https://cdn.example.com/products/klima-1.jpg' })
   @IsUrl({ require_protocol: true })
@@ -57,13 +64,32 @@ export class ProductAttributeInputDto {
   @IsString()
   @MinLength(1)
   @MaxLength(120)
+  @Trim()
   name!: string;
 
   @ApiProperty({ example: '12000 BTU' })
   @IsString()
   @MinLength(1)
   @MaxLength(255)
+  @Trim()
   value!: string;
+
+  @ApiPropertyOptional({
+    example: 'sogutma_kapasitesi',
+    description:
+      'System key of the template field; built from the name if empty',
+  })
+  @IsOptional()
+  @Matches(/^[a-z0-9]+(?:_[a-z0-9]+)*$/)
+  @MaxLength(120)
+  key?: string;
+
+  @ApiPropertyOptional({ nullable: true, example: 'BTU' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  @Trim()
+  unit?: string | null;
 
   @ApiPropertyOptional({ default: 0 })
   @IsOptional()
@@ -129,7 +155,7 @@ export class CreateProductDto {
 
   @ApiProperty({ example: '12000-btu-split-klima' })
   @IsString()
-  @Matches(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+  @Matches(SLUG_PATTERN)
   @MaxLength(220)
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim().toLowerCase() : value,
@@ -140,6 +166,7 @@ export class CreateProductDto {
   @IsOptional()
   @IsString()
   @MaxLength(5000)
+  @Trim()
   description?: string;
 
   @ApiProperty({ format: 'uuid' })
@@ -171,12 +198,14 @@ export class CreateProductDto {
   @IsOptional()
   @IsString()
   @MaxLength(200)
+  @Trim()
   metaTitle?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
   @MaxLength(500)
+  @Trim()
   metaDescription?: string;
 
   @ApiPropertyOptional({
@@ -244,12 +273,13 @@ export class UpdateProductDto {
   @IsString()
   @MinLength(1)
   @MaxLength(200)
+  @Trim()
   name?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
-  @Matches(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+  @Matches(SLUG_PATTERN)
   @MaxLength(220)
   slug?: string;
 
@@ -257,6 +287,7 @@ export class UpdateProductDto {
   @IsOptional()
   @IsString()
   @MaxLength(5000)
+  @Trim()
   description?: string | null;
 
   @ApiPropertyOptional({ format: 'uuid' })
@@ -291,12 +322,14 @@ export class UpdateProductDto {
   @IsOptional()
   @IsString()
   @MaxLength(200)
+  @Trim()
   metaTitle?: string | null;
 
   @ApiPropertyOptional({ nullable: true })
   @IsOptional()
   @IsString()
   @MaxLength(500)
+  @Trim()
   metaDescription?: string | null;
 
   @ApiPropertyOptional({
@@ -364,6 +397,57 @@ export class RegisterProductImageDto {
   @IsOptional()
   @IsBoolean()
   isPrimary?: boolean;
+
+  @ApiPropertyOptional({
+    description: 'SHA-256 of the chosen file; refuses the same image twice',
+  })
+  @IsOptional()
+  @Matches(/^[a-f0-9]{64}$/)
+  contentHash?: string;
+}
+
+export class UpdateProductImageDto {
+  @ApiProperty({ description: 'Alternative text; empty clears it' })
+  @IsString()
+  @MaxLength(200)
+  @Trim()
+  alt!: string;
+}
+
+class ImageFileDto {
+  @ApiProperty({ example: 'TNS-001-2.jpg' })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(255)
+  filename!: string;
+
+  @ApiProperty({ description: 'SHA-256 of the file' })
+  @Matches(/^[a-f0-9]{64}$/)
+  contentHash!: string;
+}
+
+export class MatchImagesDto {
+  @ApiProperty({ type: [ImageFileDto] })
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(200)
+  @ValidateNested({ each: true })
+  @Type(() => ImageFileDto)
+  files!: ImageFileDto[];
+}
+
+export class SlugQueryDto {
+  @ApiProperty({ description: 'Product name or web address to check' })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(220)
+  @Trim()
+  text!: string;
+
+  @ApiPropertyOptional({ format: 'uuid', description: 'The product itself' })
+  @IsOptional()
+  @IsUUID()
+  excludeId?: string;
 }
 
 export class ReorderImagesDto {
@@ -397,6 +481,11 @@ export class BulkProductWebDto extends BulkProductsDto {
   @ApiProperty({ description: 'true: publish, false: take down' })
   @IsBoolean()
   webEnabled!: boolean;
+
+  @ApiPropertyOptional({ description: 'Only check, change nothing' })
+  @IsOptional()
+  @IsBoolean()
+  dryRun?: boolean;
 }
 
 export class BulkSeoDto {
@@ -414,6 +503,7 @@ export class BulkSeoDto {
   @IsOptional()
   @IsString()
   @MaxLength(500)
+  @Trim()
   description?: string;
 
   @ApiPropertyOptional({ description: 'Also replace filled-in SEO texts' })

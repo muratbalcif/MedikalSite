@@ -29,6 +29,7 @@ describe('ImportsService validation helpers', () => {
     inventoryService as never,
     audit as never,
     config as never,
+    {} as never,
   );
 
   it('rejects unsupported spreadsheet extension', () => {

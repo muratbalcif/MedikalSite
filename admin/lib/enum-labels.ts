@@ -141,6 +141,7 @@ export const IMPORT_JOB_TYPE_LABEL: Record<string, string> = {
   PRODUCTS: "Ürünler",
   PRICES: "Fiyatlar",
   STOCK: "Stok",
+  ATTRIBUTES: "Teknik özellikler",
   PRODUCT_STATUS: "Ürün durumu",
   CUSTOMERS: "Müşteriler",
 };
@@ -237,3 +238,10 @@ export function invoiceDisplayStatusLabel(v?: string | null) {
 export function invoiceDocumentTypeLabel(v?: string | null) {
   return labelOrFallback(INVOICE_DOCUMENT_TYPE_LABEL, v);
 }
+
+export const WEB_STATUS_LABELS = {
+  DRAFT: "Taslak",
+  READY: "Yayına hazır",
+  PUBLISHED: "Yayında",
+  UNPUBLISHED: "Yayından kaldırıldı",
+} as const;

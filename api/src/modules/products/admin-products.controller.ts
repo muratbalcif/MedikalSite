@@ -7,6 +7,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
   Req,
   UseGuards,
@@ -24,9 +25,15 @@ import { Permissions } from '../admin/decorators/permissions.decorator';
 import { PermissionsGuard } from '../admin/guards/permissions.guard';
 import { JwtAccessGuard } from '../auth/guards/jwt-access.guard';
 import { AuthenticatedUser } from '../auth/types/authenticated-user.type';
+import { AttributeTemplatesService } from './attribute-templates.service';
+import {
+  ProductAttributesDto,
+  SaveProductAttributesDto,
+} from './dto/attribute-template.dto';
 import { AdminProductQueryDto } from './dto/product-query.dto';
 import {
   BulkProductWebResultDto,
+  ImageMatchDto,
   ProductDetailDto,
   ProductImageResponseDto,
   ProductListItemDto,
@@ -36,9 +43,12 @@ import {
   BulkProductStatusDto,
   BulkProductWebDto,
   CreateProductDto,
+  MatchImagesDto,
   RegisterProductImageDto,
   ReorderImagesDto,
+  SlugQueryDto,
   UpdateProductDto,
+  UpdateProductImageDto,
 } from './dto/product.dto';
 import { ProductsService } from './products.service';
 
@@ -47,7 +57,10 @@ import { ProductsService } from './products.service';
 @UseGuards(JwtAccessGuard, PermissionsGuard)
 @Controller('admin/products')
 export class AdminProductsController {
-  constructor(private readonly productsService: ProductsService) {}
+  constructor(
+    private readonly productsService: ProductsService,
+    private readonly attributeTemplates: AttributeTemplatesService,
+  ) {}
 
   @Get()
   @Permissions('product.read')
@@ -87,6 +100,23 @@ export class AdminProductsController {
     @Req() request: Request & { user: AuthenticatedUser },
   ): Promise<{ updated: number }> {
     return this.productsService.bulkEdit(dto, request.user.id);
+  }
+
+  @Post('images/match')
+  @Permissions('product.update')
+  @ApiOperation({ summary: 'Match image file names to SKUs or barcodes' })
+  @ApiOkResponse({ type: [ImageMatchDto] })
+  matchImages(@Body() dto: MatchImagesDto): Promise<ImageMatchDto[]> {
+    return this.productsService.matchImages(dto);
+  }
+
+  @Get('slug')
+  @Permissions('product.read')
+  @ApiOperation({ summary: 'Check a web address or build a free one' })
+  slug(
+    @Query() query: SlugQueryDto,
+  ): Promise<{ slug: string; available: boolean }> {
+    return this.productsService.suggestSlug(query.text, query.excludeId);
   }
 
   @Post(':id/featured')
@@ -140,6 +170,32 @@ export class AdminProductsController {
     return this.productsService.softDelete(id, request.user.id);
   }
 
+  @Get(':id/attributes')
+  @Permissions('product.read')
+  @ApiOperation({ summary: 'Technical attributes and the category template' })
+  @ApiOkResponse({ type: ProductAttributesDto })
+  attributes(
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<ProductAttributesDto> {
+    return this.attributeTemplates.productAttributes(id);
+  }
+
+  @Put(':id/attributes')
+  @Permissions('product.update')
+  @ApiOperation({ summary: 'Replace the technical attributes of a product' })
+  @ApiOkResponse({ type: ProductAttributesDto })
+  saveAttributes(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: SaveProductAttributesDto,
+    @Req() request: Request & { user: AuthenticatedUser },
+  ): Promise<ProductAttributesDto> {
+    return this.attributeTemplates.saveProductAttributes(
+      id,
+      dto.attributes,
+      request.user.id,
+    );
+  }
+
   @Post(':id/images')
   @Permissions('product.update')
   @ApiCreatedResponse({ type: ProductImageResponseDto })
@@ -149,6 +205,18 @@ export class AdminProductsController {
     @Req() request: Request & { user: AuthenticatedUser },
   ): Promise<ProductImageResponseDto> {
     return this.productsService.registerImage(id, dto, request.user.id);
+  }
+
+  @Patch(':id/images/:imageId')
+  @Permissions('product.update')
+  @ApiOkResponse({ type: ProductImageResponseDto })
+  updateImage(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('imageId', ParseUUIDPipe) imageId: string,
+    @Body() dto: UpdateProductImageDto,
+    @Req() request: Request & { user: AuthenticatedUser },
+  ): Promise<ProductImageResponseDto> {
+    return this.productsService.updateImage(id, imageId, dto, request.user.id);
   }
 
   @Delete(':id/images/:imageId')
@@ -166,8 +234,9 @@ export class AdminProductsController {
   reorderImages(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ReorderImagesDto,
+    @Req() request: Request & { user: AuthenticatedUser },
   ): Promise<ProductImageResponseDto[]> {
-    return this.productsService.reorderImages(id, dto);
+    return this.productsService.reorderImages(id, dto, request.user.id);
   }
 
   @Post(':id/images/:imageId/primary')
@@ -175,7 +244,8 @@ export class AdminProductsController {
   setPrimary(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('imageId', ParseUUIDPipe) imageId: string,
+    @Req() request: Request & { user: AuthenticatedUser },
   ): Promise<ProductImageResponseDto> {
-    return this.productsService.setPrimaryImage(id, imageId);
+    return this.productsService.setPrimaryImage(id, imageId, request.user.id);
   }
 }

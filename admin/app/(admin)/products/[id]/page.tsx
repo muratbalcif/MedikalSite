@@ -6,18 +6,29 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ModulePage } from "@/components/auth/module-page";
 import { ProductChannels } from "@/components/catalog/product-channels";
+import { ProductSeoFields } from "@/components/catalog/product-seo-fields";
 import { RichHtmlEditor } from "@/components/catalog/rich-html-editor";
-import {
-  ProductAttributesEditor,
-  attributesToPayload,
-} from "@/components/products/ProductAttributesEditor";
+import { ProductAttributesEditor } from "@/components/products/ProductAttributesEditor";
 import {
   ProductCompatibilityEditor,
   compatibilityToPayload,
 } from "@/components/products/ProductCompatibilityEditor";
 import { usePermissions } from "@/hooks/use-permissions";
+import { attributesToPayload, type AttributeRow } from "@/lib/attributes";
 import { priceTypeLabel } from "@/lib/enum-labels";
-import { catalogService, inventoryService } from "@/services/admin-api.service";
+import {
+  catalogService,
+  inventoryService,
+  type AdminProduct,
+} from "@/services/admin-api.service";
+
+const toRows = (product: AdminProduct): AttributeRow[] =>
+  (product.attributes ?? []).map(({ key, name, value, unit }) => ({
+    key,
+    name,
+    value,
+    unit: unit ?? "",
+  }));
 
 const TABS = [
   { id: "general", label: "Genel" },
@@ -76,7 +87,7 @@ export default function ProductDetailPage() {
     metaDescription: "",
     technicalHtml: "",
     compatibilityHtml: "",
-    attributes: [] as Array<{ name: string; value: string }>,
+    attributes: [] as AttributeRow[],
     compatibility: [] as Array<{
       manufacturer: string;
       model: string;
@@ -86,7 +97,8 @@ export default function ProductDetailPage() {
   });
 
   useEffect(() => {
-    if (!product) return;
+    // A refetch (new image, alt text…) must not undo unsaved changes.
+    if (!product || dirty) return;
     setForm({
       name: product.name,
       sku: product.sku,
@@ -101,10 +113,7 @@ export default function ProductDetailPage() {
       metaDescription: product.metaDescription ?? "",
       technicalHtml: product.technicalHtml ?? "",
       compatibilityHtml: product.compatibilityHtml ?? "",
-      attributes: (product.attributes ?? []).map((a) => ({
-        name: a.name,
-        value: a.value,
-      })),
+      attributes: toRows(product),
       compatibility: (product.compatibility ?? []).map((c) => ({
         manufacturer: c.manufacturer,
         model: c.model,
@@ -112,8 +121,7 @@ export default function ProductDetailPage() {
         notes: c.notes ?? "",
       })),
     });
-    setDirty(false);
-  }, [product]);
+  }, [product, dirty]);
 
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -124,6 +132,12 @@ export default function ProductDetailPage() {
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [dirty]);
+
+  const attributesChanged =
+    !!product &&
+    JSON.stringify(attributesToPayload(form.attributes)) !==
+      JSON.stringify(attributesToPayload(toRows(product)));
+  const categoryChanged = !!product && form.categoryId !== product.category.id;
 
   const saveMutation = useMutation({
     mutationFn: () =>
@@ -141,13 +155,17 @@ export default function ProductDetailPage() {
         metaDescription: form.metaDescription || null,
         technicalHtml: form.technicalHtml || null,
         compatibilityHtml: form.compatibilityHtml || null,
-        attributes: attributesToPayload(form.attributes),
+        // Left out when untouched: a field made required later must not block
+        // saving something else.
+        attributes: attributesChanged
+          ? attributesToPayload(form.attributes)
+          : undefined,
         compatibility: compatibilityToPayload(form.compatibility),
       }),
-    onSuccess: () => {
-      setDirty(false);
+    onSuccess: async () => {
       setMessage("Kaydedildi");
-      void queryClient.invalidateQueries({ queryKey: ["admin-product", id] });
+      await queryClient.invalidateQueries({ queryKey: ["admin-product", id] });
+      setDirty(false);
     },
     onError: (err: Error) => setMessage(err.message),
   });
@@ -201,7 +219,7 @@ export default function ProductDetailPage() {
     mutationFn: async (file: File) => {
       setUploadPhase("optimizing");
       setUploadSizeNote(null);
-      const { uploadResizedImage } = await import("@/lib/r2-image-upload");
+      const { fileHash, uploadResizedImage } = await import("@/lib/r2-image-upload");
       const { formatSizeReduction } = await import("@/lib/resize-image");
       const uploaded = await uploadResizedImage({
         file,
@@ -218,7 +236,8 @@ export default function ProductDetailPage() {
       return catalogService.registerImage(id, {
         url: uploaded.publicUrl,
         objectKey: uploaded.objectKey,
-        alt: uploaded.file.name,
+        alt: product?.name,
+        contentHash: await fileHash(file),
         isPrimary: (product?.images.length ?? 0) === 0,
       });
     },
@@ -229,6 +248,14 @@ export default function ProductDetailPage() {
     onError: () => {
       setUploadPhase("idle");
     },
+  });
+
+  const altMutation = useMutation({
+    mutationFn: ({ imageId, alt }: { imageId: string; alt: string }) =>
+      catalogService.updateImageAlt(id, imageId, alt),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: ["admin-product", id] }),
+    onError: (err: Error) => setMessage(err.message),
   });
 
   const summary = useMemo(() => {
@@ -290,7 +317,7 @@ export default function ProductDetailPage() {
           </div>
         )}
 
-        <div className="grid gap-4 lg:grid-cols-[1fr_280px]">
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
           <div className="space-y-4">
             <div className="flex flex-wrap gap-1 border-b border-slate-200">
               {TABS.map((t) => (
@@ -406,6 +433,16 @@ export default function ProductDetailPage() {
                           </option>
                         ))}
                       </select>
+                      {categoryChanged ? (
+                        <button
+                          type="button"
+                          className="mt-1 text-left text-xs text-[#1b6b8f] underline"
+                          onClick={() => setTab("attributes")}
+                        >
+                          Teknik özellikler yeni kategoriye göre değişti,
+                          inceleyin
+                        </button>
+                      ) : null}
                     </label>
                   </div>
                   <Field
@@ -482,9 +519,24 @@ export default function ProductDetailPage() {
                           alt={img.alt ?? ""}
                           className="h-28 w-full rounded object-cover"
                         />
+                        <label className="mt-2 block text-xs text-slate-600">
+                          Alt metin
+                          <input
+                            key={img.alt}
+                            defaultValue={img.alt ?? ""}
+                            maxLength={200}
+                            readOnly={!can("product.update")}
+                            onBlur={(e) => {
+                              const alt = e.target.value.trim();
+                              if (alt !== (img.alt ?? ""))
+                                altMutation.mutate({ imageId: img.id, alt });
+                            }}
+                            className="mt-1 w-full rounded border px-2 py-1 text-sm text-slate-900"
+                          />
+                        </label>
                         <div className="mt-2 flex flex-wrap gap-2 text-xs">
                           {img.isPrimary ? (
-                            <span className="text-emerald-700">Primary</span>
+                            <span className="text-emerald-700">Ana görsel</span>
                           ) : (
                             can("product.update") && (
                               <button
@@ -500,7 +552,7 @@ export default function ProductDetailPage() {
                                     )
                                 }
                               >
-                                Primary yap
+                                Ana görsel yap
                               </button>
                             )
                           )}
@@ -531,6 +583,8 @@ export default function ProductDetailPage() {
               {tab === "attributes" && (
                 <div className="space-y-6">
                   <ProductAttributesEditor
+                    categoryId={form.categoryId}
+                    categoryChanged={categoryChanged}
                     value={form.attributes}
                     onChange={(attributes) => {
                       setForm((f) => ({ ...f, attributes }));
@@ -699,39 +753,17 @@ export default function ProductDetailPage() {
               )}
 
               {tab === "seo" && (
-                <div className="space-y-3">
-                  <Field
-                    label="Slug"
-                    value={form.slug}
-                    onChange={(v) => {
-                      setForm((f) => ({ ...f, slug: v }));
-                      setDirty(true);
-                    }}
-                  />
-                  <Field
-                    label="SEO başlığı"
-                    value={form.metaTitle}
-                    onChange={(v) => {
-                      setForm((f) => ({ ...f, metaTitle: v }));
-                      setDirty(true);
-                    }}
-                  />
-                  <label className="block text-sm">
-                    SEO açıklaması
-                    <textarea
-                      className="mt-1 w-full rounded-md border px-3 py-2"
-                      rows={3}
-                      value={form.metaDescription}
-                      onChange={(e) => {
-                        setForm((f) => ({
-                          ...f,
-                          metaDescription: e.target.value,
-                        }));
-                        setDirty(true);
-                      }}
-                    />
-                  </label>
-                </div>
+                <ProductSeoFields
+                  productId={id}
+                  name={form.name}
+                  savedSlug={product.slug}
+                  published={product.webEnabled}
+                  value={form}
+                  onChange={(change) => {
+                    setForm((f) => ({ ...f, ...change }));
+                    setDirty(true);
+                  }}
+                />
               )}
             </div>
           </div>

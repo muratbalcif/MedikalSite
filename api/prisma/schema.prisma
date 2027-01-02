@@ -182,15 +182,18 @@ model Category {
   icon      String?
   sortOrder Int      @default(0)
   active    Boolean  @default(true)
+  attributeTemplateId String? @db.Uuid
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   parent   Category?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Restrict)
   children Category[] @relation("CategoryTree")
   products Product[]
+  attributeTemplate AttributeTemplate? @relation(fields: [attributeTemplateId], references: [id], onDelete: SetNull)
 
   @@index([parentId])
   @@index([active])
+  @@index([attributeTemplateId])
   @@index([sortOrder])
   @@map("categories")
 }
@@ -281,22 +284,70 @@ model ProductImage {
   alt       String?
   sortOrder Int      @default(0)
   isPrimary Boolean  @default(false)
+  /// SHA-256 of the chosen file, so the same image is not added twice.
+  contentHash String?
   createdAt DateTime @default(now())
 
   product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
 
   @@index([productId])
   @@index([sortOrder])
+  @@unique([productId, contentHash])
   @@index([objectKey])
   @@map("product_images")
 }
 
+enum AttributeType {
+  TEXT
+  NUMBER
+  BOOLEAN
+  SELECT
+  MULTI_SELECT
+}
+
+/// Which technical attributes the products of some categories should have.
+model AttributeTemplate {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @unique
+  description String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  fields     AttributeTemplateField[]
+  categories Category[]
+
+  @@map("attribute_templates")
+}
+
+model AttributeTemplateField {
+  id         String        @id @default(uuid()) @db.Uuid
+  templateId String        @db.Uuid
+  /// Links the field to ProductAttribute.key; never changes after creation.
+  key        String
+  name       String
+  type       AttributeType @default(TEXT)
+  unit       String?
+  options    String[]
+  required   Boolean       @default(false)
+  active     Boolean       @default(true)
+  sortOrder  Int           @default(0)
+
+  template AttributeTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@unique([templateId, key])
+  @@map("attribute_template_fields")
+}
+
 model ProductAttribute {
-  id        String @id @default(uuid()) @db.Uuid
-  productId String @db.Uuid
+  id        String  @id @default(uuid()) @db.Uuid
+  productId String  @db.Uuid
+  /// Matches AttributeTemplateField.key; empty on rows older than templates.
+  key       String?
   name      String
   value     String
-  sortOrder Int    @default(0)
+  unit      String?
+  sortOrder Int     @default(0)
 
   product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
 
@@ -1150,6 +1201,7 @@ enum ImportJobType {
   STOCK
   PRODUCT_STATUS
   CUSTOMERS
+  ATTRIBUTES
 }
 
 enum ImportJobStatus {

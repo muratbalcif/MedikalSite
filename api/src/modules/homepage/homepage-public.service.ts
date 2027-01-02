@@ -18,7 +18,7 @@ import {
   SnapshotSection,
 } from './homepage-admin.service';
 import { collectRefs, SectionConfig } from './section-registry';
-import { WEB_VISIBLE } from '../products/product-web';
+import { webVisible } from '../products/product-web';
 
 const CACHE_TTL_SECONDS = 60;
 /** Legal pages beyond the built-in three are linked once an admin has written them. */
@@ -162,7 +162,7 @@ export class HomepagePublicService {
       sections.some((section) => section.config.showProductCount)
         ? this.prisma.product.groupBy({
             by: ['categoryId'],
-            where: WEB_VISIBLE,
+            where: webVisible(),
             _count: true,
           })
         : [],

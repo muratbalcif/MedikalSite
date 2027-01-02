@@ -1,5 +1,16 @@
 import { apiDownloadBlob, apiRequest } from "@/lib/api-client";
+import type { TemplateField } from "@/lib/attributes";
 import type { PaginatedResponse } from "@/types/api";
+
+export type WebStatus = "DRAFT" | "READY" | "PUBLISHED" | "UNPUBLISHED";
+
+export type ImageMatch = {
+  filename: string;
+  status: "MATCHED" | "NOT_FOUND" | "AMBIGUOUS" | "DUPLICATE";
+  order: number;
+  products: Array<{ id: string; name: string; sku: string; imageCount: number }>;
+  alt: string;
+};
 
 export type AdminProduct = {
   id: string;
@@ -15,6 +26,7 @@ export type AdminProduct = {
   publishedAt: string | null;
   /** What is missing before the product can be published to the web store. */
   webMissing?: string[];
+  webStatus?: WebStatus;
   isFeatured?: boolean;
   featuredSortOrder?: number;
   metaTitle?: string | null;
@@ -31,7 +43,14 @@ export type AdminProduct = {
     sortOrder: number;
     isPrimary: boolean;
   }>;
-  attributes?: Array<{ id: string; name: string; value: string; sortOrder: number }>;
+  attributes?: Array<{
+    id: string;
+    key: string;
+    name: string;
+    value: string;
+    unit: string | null;
+    sortOrder: number;
+  }>;
   compatibility?: Array<{
     id: string;
     manufacturer: string;
@@ -73,6 +92,8 @@ export type AdminImportJob = {
     rowNumber: number;
     sku: string | null;
     name: string;
+    attribute?: string;
+    value?: string;
     status: string;
     errors: string[];
   }>;
@@ -271,6 +292,8 @@ export const catalogService = {
       search?: string;
       active?: boolean;
       webEnabled?: boolean;
+      webStatus?: WebStatus;
+      webReady?: boolean;
       sort?: string;
     },
   ) {
@@ -282,6 +305,9 @@ export const catalogService = {
     if (params?.active !== undefined) query.set("active", String(params.active));
     if (params?.webEnabled !== undefined)
       query.set("webEnabled", String(params.webEnabled));
+    if (params?.webStatus) query.set("webStatus", params.webStatus);
+    if (params?.webReady !== undefined)
+      query.set("webReady", String(params.webReady));
     if (params?.sort) query.set("sort", params.sort);
     return apiRequest<PaginatedResponse<AdminProduct>>(
       `/admin/products?${query.toString()}`,
@@ -313,10 +339,11 @@ export const catalogService = {
       body: { productIds, active },
     });
   },
-  bulkWeb(productIds: string[], webEnabled: boolean) {
+  /** `dryRun` only checks: nothing is published. */
+  bulkWeb(productIds: string[], webEnabled: boolean, dryRun = false) {
     return apiRequest<WebPublishResult>("/admin/products/bulk-web", {
       method: "POST",
-      body: { productIds, webEnabled },
+      body: { productIds, webEnabled, dryRun },
     });
   },
   bulkEdit(body: {
@@ -329,6 +356,24 @@ export const catalogService = {
     return apiRequest<{ updated: number }>("/admin/products/bulk-edit", {
       method: "POST",
       body,
+    });
+  },
+  checkSlug(text: string, excludeId: string) {
+    const query = new URLSearchParams({ text, excludeId });
+    return apiRequest<{ slug: string; available: boolean }>(
+      `/admin/products/slug?${query.toString()}`,
+    );
+  },
+  matchImages(files: Array<{ filename: string; contentHash: string }>) {
+    return apiRequest<ImageMatch[]>("/admin/products/images/match", {
+      method: "POST",
+      body: { files },
+    });
+  },
+  updateImageAlt(productId: string, imageId: string, alt: string) {
+    return apiRequest(`/admin/products/${productId}/images/${imageId}`, {
+      method: "PATCH",
+      body: { alt },
     });
   },
   presignUpload(body: {
@@ -351,6 +396,7 @@ export const catalogService = {
       objectKey?: string;
       alt?: string;
       isPrimary?: boolean;
+      contentHash?: string;
     },
   ) {
     return apiRequest(`/admin/products/${productId}/images`, {
@@ -563,6 +609,33 @@ export const catalogService = {
   },
 };
 
+export type AttributeTemplate = {
+  id: string;
+  name: string;
+  description: string | null;
+  active: boolean;
+  categories: Array<{ id: string; name: string; parentName: string | null }>;
+  fields: TemplateField[];
+};
+
+export const attributeTemplatesService = {
+  list() {
+    return apiRequest<AttributeTemplate[]>("/admin/attribute-templates");
+  },
+  forCategory(categoryId: string) {
+    return apiRequest<{
+      template: AttributeTemplate | null;
+      inheritedFrom: string | null;
+    }>(`/admin/attribute-templates/by-category/${categoryId}`);
+  },
+  save(id: string | null, body: Record<string, unknown>) {
+    return apiRequest<AttributeTemplate>(
+      `/admin/attribute-templates${id ? `/${id}` : ""}`,
+      { method: id ? "PUT" : "POST", body },
+    );
+  },
+};
+
 export const importsService = {
   list(page = 1, limit = 20, type?: string) {
     const query = new URLSearchParams({
@@ -586,7 +659,10 @@ export const importsService = {
       body: form,
     });
   },
-  confirm(id: string, type: "products" | "prices" | "stock" = "products") {
+  confirm(
+    id: string,
+    type: "products" | "prices" | "stock" | "attributes" = "products",
+  ) {
     return apiRequest<AdminImportJob>(`/admin/imports/${type}/${id}/confirm`, {
       method: "POST",
     });
@@ -603,6 +679,14 @@ export const importsService = {
     const form = new FormData();
     form.append("file", file);
     return apiRequest<AdminImportJob>("/admin/imports/stock/preview", {
+      method: "POST",
+      body: form,
+    });
+  },
+  previewAttributes(file: File) {
+    const form = new FormData();
+    form.append("file", file);
+    return apiRequest<AdminImportJob>("/admin/imports/attributes/preview", {
       method: "POST",
       body: form,
     });

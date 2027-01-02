@@ -192,6 +192,40 @@ export class AdminImportsController {
     return this.importsService.confirmPriceImport(id, request.user.id);
   }
 
+  @Post('attributes/preview')
+  @Permissions('import.create')
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: memoryStorage(),
+      limits: { fileSize: 10 * 1024 * 1024 },
+      fileFilter: spreadsheetFileFilter,
+    }),
+  )
+  @ApiOperation({ summary: 'Preview technical attributes by product code' })
+  previewAttributes(
+    @UploadedFile() file: Express.Multer.File,
+    @Req() request: Request & { user: AuthenticatedUser },
+  ) {
+    if (!file?.buffer) {
+      throw new BadRequestException('File required');
+    }
+    return this.importsService.createAttributeImportPreview({
+      adminUserId: request.user.id,
+      filename: file.originalname,
+      buffer: file.buffer,
+    });
+  }
+
+  @Post('attributes/:id/confirm')
+  @Permissions('import.create')
+  confirmAttributes(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() request: Request & { user: AuthenticatedUser },
+  ) {
+    return this.importsService.confirmAttributeImport(id, request.user.id);
+  }
+
   @Post('stock/preview')
   @Permissions('import.create')
   @ApiConsumes('multipart/form-data')

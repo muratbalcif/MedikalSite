@@ -1,14 +1,20 @@
-import { defaultSeo, fillSeoTemplate, missingForWeb } from './product-web';
+import {
+  defaultSeo,
+  fillSeoTemplate,
+  missingForWeb,
+  webStatus,
+} from './product-web';
 
 const complete = {
   active: true,
   name: 'Hepa Maske',
+  slug: 'hepa-maske',
   description: 'Üç katlı maske',
   metaTitle: 'Hepa Maske',
   metaDescription: 'Üç katlı maske',
   category: { active: true },
   images: [{}],
-  price: { amount: '10.00' },
+  hasRetailPrice: true,
 };
 
 describe('product web readiness', () => {
@@ -18,23 +24,37 @@ describe('product web readiness', () => {
       missingForWeb({
         active: false,
         name: ' ',
+        slug: 'Geçersiz Adres',
         description: '  ',
         metaTitle: null,
         metaDescription: '',
         category: { active: false },
         images: [],
-        price: { amount: '0.00' },
+        hasRetailPrice: false,
       }),
     ).toEqual([
       'Aktif durum',
       'Ürün adı',
       'Kategori (pasif)',
-      'Satış fiyatı',
+      'Perakende satış fiyatı',
       'Ürün açıklaması',
       'Ürün görseli',
       'SEO başlığı',
       'SEO açıklaması',
+      'Ürün adresi (slug)',
     ]);
+  });
+
+  it('derives the four publishing states', () => {
+    const state = (
+      webEnabled: boolean,
+      publishedAt: Date | null,
+      webMissing: string[],
+    ) => webStatus({ webEnabled, publishedAt, webMissing });
+    expect(state(false, null, ['Ürün görseli'])).toBe('DRAFT');
+    expect(state(false, null, [])).toBe('READY');
+    expect(state(true, new Date(), [])).toBe('PUBLISHED');
+    expect(state(false, new Date(), [])).toBe('UNPUBLISHED');
   });
 
   it('builds SEO texts from the product data only', () => {

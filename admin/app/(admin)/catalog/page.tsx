@@ -6,6 +6,11 @@ import { usePermissions } from "@/hooks/use-permissions";
 
 const links = [
   { href: "/products", label: "Ürünler", permission: "product.read" },
+  {
+    href: "/attribute-templates",
+    label: "Teknik Özellik Şablonları",
+    permission: "product.read",
+  },
   { href: "/categories", label: "Kategoriler", permission: "category.read" },
   { href: "/brands", label: "Markalar", permission: "brand.read" },
   {
@@ -21,6 +26,11 @@ const links = [
   {
     href: "/imports/stock",
     label: "Toplu Stok Güncelleme",
+    permission: "import.create",
+  },
+  {
+    href: "/imports/attributes",
+    label: "Toplu Teknik Özellik Aktarımı",
     permission: "import.create",
   },
 ];

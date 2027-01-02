@@ -33,7 +33,13 @@ export type ProductListItem = {
 };
 
 export type ProductDetail = ProductListItem & {
-  attributes: Array<{ id: string; name: string; value: string; sortOrder: number }>;
+  attributes: Array<{
+    id: string;
+    name: string;
+    value: string;
+    unit?: string | null;
+    sortOrder: number;
+  }>;
   compatibility: Array<{
     id: string;
     manufacturer: string;

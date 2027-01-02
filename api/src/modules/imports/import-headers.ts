@@ -1,7 +1,7 @@
 import { slugifyTr } from '../../common/utils/slug.util';
 
 /**
- * Turkish column headers of the product, price and stock files, compared after
+ * Turkish column headers of the product, price, stock and attribute files, compared after
  * slugifyTr. The original English headers keep working.
  */
 const HEADERS: Record<string, string[]> = {
@@ -27,6 +27,9 @@ const HEADERS: Record<string, string[]> = {
   quantity: ['miktar', 'adet'],
   operation: ['islem'],
   reason: ['neden', 'sebep'],
+  attribute: ['ozellik-adi', 'ozellik', 'teknik-ozellik'],
+  value: ['deger'],
+  unit: ['birim'],
 };
 
 const KEY_BY_HEADER = new Map(
@@ -95,4 +98,7 @@ export const COLUMN_TITLES: Record<string, string> = {
   quantity: 'Miktar',
   operation: 'İşlem',
   reason: 'Neden',
+  attribute: 'Özellik Adı',
+  value: 'Değer',
+  unit: 'Birim',
 };

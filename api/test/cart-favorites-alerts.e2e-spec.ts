@@ -7,6 +7,7 @@ import { AppModule } from '../src/app.module';
 import { HttpExceptionFilter } from '../src/common/filters/http-exception.filter';
 import { AuthService } from '../src/modules/auth/auth.service';
 import { PrismaService } from '../src/modules/prisma/prisma.service';
+import { webTexts } from './web-ready';
 
 type CartBody = {
   id: string;
@@ -96,7 +97,7 @@ describe('Cart, Favorites & Product Alerts (e2e)', () => {
         brandId: brand.id,
         categoryId: category.id,
         vatRate: 20,
-        webEnabled: true,
+        ...webTexts,
         images: {
           create: [
             {

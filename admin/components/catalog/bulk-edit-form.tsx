@@ -23,7 +23,7 @@ const ACTIONS = [
 
 type Result = {
   message?: string;
-  web?: { result: WebPublishResult; published: boolean };
+  web?: { result: WebPublishResult; published: boolean; checkOnly: boolean };
 };
 
 const input = "rounded-md border border-slate-300 px-3 py-2 text-sm";
@@ -42,10 +42,14 @@ export function BulkEditForm({ productIds }: { productIds: string[] }) {
   const [overwrite, setOverwrite] = useState(false);
 
   const save = useMutation({
-    mutationFn: async (): Promise<Result> => {
+    mutationFn: async (checkOnly: boolean): Promise<Result> => {
       if (action === "web") {
-        const result = await catalogService.bulkWeb(productIds, enabled);
-        return { web: { result, published: enabled } };
+        const result = await catalogService.bulkWeb(
+          productIds,
+          enabled,
+          checkOnly,
+        );
+        return { web: { result, published: enabled, checkOnly } };
       }
       if (action === "stock") {
         const { updated, failed } = await inventoryService.bulk({
@@ -85,7 +89,7 @@ export function BulkEditForm({ productIds }: { productIds: string[] }) {
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    save.mutate();
+    save.mutate(false);
   }
 
   return (
@@ -219,6 +223,16 @@ export function BulkEditForm({ productIds }: { productIds: string[] }) {
         </div>
       ) : null}
 
+      {action === "web" && enabled ? (
+        <button
+          type="button"
+          disabled={save.isPending}
+          onClick={() => save.mutate(true)}
+          className="mr-2 rounded-md border border-[#16324f] px-4 py-2 text-sm text-[#16324f] disabled:opacity-40"
+        >
+          Önce kontrol et
+        </button>
+      ) : null}
       <button
         disabled={save.isPending || (needsTarget && !target.length)}
         className="rounded-md bg-[#16324f] px-4 py-2 text-sm text-white disabled:opacity-40"

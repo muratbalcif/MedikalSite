@@ -8,6 +8,7 @@ import { HttpExceptionFilter } from '../src/common/filters/http-exception.filter
 import { AdminService } from '../src/modules/admin/admin.service';
 import { AuthService } from '../src/modules/auth/auth.service';
 import { PrismaService } from '../src/modules/prisma/prisma.service';
+import { webTexts } from './web-ready';
 
 interface ProductBody {
   id: string;
@@ -203,7 +204,18 @@ describe('Catalog (e2e)', () => {
       where: {
         id: { in: [product.id, (relatedProduct.body as ProductBody).id] },
       },
-      data: { webEnabled: true },
+      data: webTexts,
+    });
+    await prisma.productImage.create({
+      data: {
+        productId: (relatedProduct.body as ProductBody).id,
+        url: 'https://cdn.example.com/related.jpg',
+      },
+    });
+    await prisma.productPrice.createMany({
+      data: [product.id, (relatedProduct.body as ProductBody).id].map(
+        (productId) => ({ productId, type: 'RETAIL' as const, price: 100 }),
+      ),
     });
 
     const categories = await request(app.getHttpServer())

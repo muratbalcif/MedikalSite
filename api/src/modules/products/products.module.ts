@@ -6,6 +6,8 @@ import { InventoryModule } from '../inventory/inventory.module';
 import { PricingModule } from '../pricing/pricing.module';
 import { StorageModule } from '../storage/storage.module';
 import { AdminProductsController } from './admin-products.controller';
+import { AdminAttributeTemplatesController } from './admin-attribute-templates.controller';
+import { AttributeTemplatesService } from './attribute-templates.service';
 import { ProductsController } from './products.controller';
 import { ProductsService } from './products.service';
 
@@ -18,8 +20,12 @@ import { ProductsService } from './products.service';
     StorageModule,
     AuditModule,
   ],
-  controllers: [ProductsController, AdminProductsController],
-  providers: [ProductsService],
-  exports: [ProductsService],
+  controllers: [
+    ProductsController,
+    AdminProductsController,
+    AdminAttributeTemplatesController,
+  ],
+  providers: [ProductsService, AttributeTemplatesService],
+  exports: [ProductsService, AttributeTemplatesService],
 })
 export class ProductsModule {}
