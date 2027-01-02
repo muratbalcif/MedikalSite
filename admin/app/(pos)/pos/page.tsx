@@ -4,7 +4,11 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/use-auth";
 import { canUsePos } from "furkansogutma-pos/api/permissions";
 import { PosPage } from "furkansogutma-pos/features/pos/PosPage";
-import { RegisterSelectPage } from "furkansogutma-pos/features/pos/RegisterSelectPage";
+import {
+  forgetRegister,
+  RegisterSelectPage,
+} from "furkansogutma-pos/features/pos/RegisterSelectPage";
+import { closeCart } from "furkansogutma-pos/store/cart-session";
 import { usePosStore } from "furkansogutma-pos/store/pos-store";
 import type { AuthUser } from "furkansogutma-pos/types/api";
 
@@ -15,7 +19,7 @@ export default function AdminPosSellPage() {
   const setRegister = usePosStore((s) => s.setRegister);
 
   async function handleLogout() {
-    usePosStore.getState().resetSale();
+    closeCart();
     usePosStore.setState({ registerId: null, registerLabel: null });
     await logout();
     router.replace("/login");
@@ -62,7 +66,14 @@ export default function AdminPosSellPage() {
 
   return (
     <div className="flex h-dvh flex-col">
-      <PosPage user={posUser} onLogout={() => void handleLogout()} />
+      <PosPage
+        user={posUser}
+        onLogout={() => void handleLogout()}
+        onChangeRegister={() => {
+          forgetRegister(posUser.id);
+          usePosStore.setState({ registerId: null, registerLabel: null });
+        }}
+      />
     </div>
   );
 }

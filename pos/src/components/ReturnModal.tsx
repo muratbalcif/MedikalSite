@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { friendlyErrorMessage } from "../api/http";
 import { createReturn, getSaleByNumber } from "../api/pos";
@@ -6,22 +6,27 @@ import { createIdempotencyKey } from "../utils/idempotency";
 import { formatTry, money } from "../utils/money";
 
 export function ReturnModal({
+  initialSaleNumber = "",
   onClose,
   onDone,
 }: {
+  initialSaleNumber?: string;
   onClose: () => void;
   onDone: (message: string) => void;
 }) {
-  const [saleNumber, setSaleNumber] = useState("");
-  const [query, setQuery] = useState("");
+  const [saleNumber, setSaleNumber] = useState(initialSaleNumber);
+  const [query, setQuery] = useState(initialSaleNumber);
   const [qtyByItem, setQtyByItem] = useState<Record<string, number>>({});
   const [error, setError] = useState<string | null>(null);
+  // The same return keeps its key, so a retry after a lost answer adds none.
+  const attempt = useRef({ request: "", key: "" });
 
   const saleQuery = useQuery({
     queryKey: ["pos-sale-by-number", query],
     queryFn: () => getSaleByNumber(query),
     enabled: query.length >= 8,
     retry: false,
+    staleTime: 0,
   });
 
   useEffect(() => {
@@ -54,7 +59,11 @@ export function ReturnModal({
         .filter(([, q]) => q > 0)
         .map(([saleItemId, quantity]) => ({ saleItemId, quantity }));
       if (items.length === 0) throw new Error("İade miktarı girin");
-      return createReturn(sale.id, { items }, createIdempotencyKey());
+      const request = JSON.stringify([sale.id, items]);
+      if (attempt.current.request !== request) {
+        attempt.current = { request, key: createIdempotencyKey() };
+      }
+      return createReturn(sale.id, { items }, attempt.current.key);
     },
     onSuccess: (res) => {
       onDone(`İade tamamlandı · ${formatTry(res.totalAmount)}`);
@@ -95,7 +104,9 @@ export function ReturnModal({
         {saleQuery.isFetching ? (
           <p className="text-sm text-slate-500">Aranıyor…</p>
         ) : saleQuery.error ? (
-          <p className="text-sm text-red-600">Satış bulunamadı.</p>
+          <p role="alert" className="text-sm text-red-600">
+            {friendlyErrorMessage(saleQuery.error)}
+          </p>
         ) : saleQuery.data ? (
           <>
             <p className="mb-2 font-mono text-sm text-slate-700">
@@ -127,13 +138,17 @@ export function ReturnModal({
                           type="number"
                           min={0}
                           max={returnable}
-                          className="w-16 rounded border px-2 py-1"
+                          aria-label={`${item.productName} iade adedi`}
+                          className="w-16 rounded border px-2 py-1 pointer-coarse:min-h-11"
                           disabled={returnable <= 0}
                           value={qtyByItem[item.id] ?? 0}
                           onChange={(e) => {
                             const v = Math.max(
                               0,
-                              Math.min(returnable, Number(e.target.value) || 0),
+                              Math.min(
+                                returnable,
+                                Math.floor(Number(e.target.value)) || 0,
+                              ),
                             );
                             setQtyByItem((prev) => ({
                               ...prev,
@@ -170,7 +185,7 @@ export function ReturnModal({
             disabled={
               mutation.isPending ||
               !saleQuery.data ||
-              estimated.lessThanOrEqualTo(0)
+              !Object.values(qtyByItem).some((q) => q > 0)
             }
             onClick={() => {
               setError(null);

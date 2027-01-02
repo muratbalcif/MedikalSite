@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Headers,
   Header,
@@ -32,6 +33,7 @@ import {
   CreatePosReturnDto,
   PosReturnResponseDto,
 } from './dto/pos-phase5.dto';
+import { seesOnlyOwnSales } from './pos-access.util';
 import { PosReturnService } from './pos-return.service';
 import { PosReportsService } from './pos-reports.service';
 
@@ -45,6 +47,13 @@ export class AdminPosPhase5Controller {
     private readonly returns: PosReturnService,
   ) {}
 
+  /** Reports cover every cashier, so one who sees only own sales gets none. */
+  private assertReports(user: AuthenticatedUser): void {
+    if (seesOnlyOwnSales(user)) {
+      throw new ForbiddenException('POS raporları için yetkiniz yok');
+    }
+  }
+
   @Get('reports/summary')
   @Permissions('pos.read')
   @ApiOperation({
@@ -52,8 +61,10 @@ export class AdminPosPhase5Controller {
   })
   @ApiOkResponse({ type: AdminPosReportSummaryDto })
   summary(
+    @Req() request: Request & { user: AuthenticatedUser },
     @Query() query: AdminPosReportQueryDto,
   ): Promise<AdminPosReportSummaryDto> {
+    this.assertReports(request.user);
     return this.reports.summary(query);
   }
 
@@ -63,7 +74,11 @@ export class AdminPosPhase5Controller {
     summary: 'X raporu — bugünün anlık özeti (state değiştirmez)',
   })
   @ApiOkResponse({ type: AdminPosReportSummaryDto })
-  xReport(@Query() query: AdminPosXReportQueryDto) {
+  xReport(
+    @Req() request: Request & { user: AuthenticatedUser },
+    @Query() query: AdminPosXReportQueryDto,
+  ) {
+    this.assertReports(request.user);
     return this.reports.xReport(query);
   }
 
@@ -73,9 +88,11 @@ export class AdminPosPhase5Controller {
   @ApiProduces('text/csv')
   @Header('Content-Type', 'text/csv; charset=utf-8')
   async exportCsv(
+    @Req() request: Request & { user: AuthenticatedUser },
     @Query() query: AdminPosReportQueryDto,
     @Res() res: Response,
   ): Promise<void> {
+    this.assertReports(request.user);
     const csv = await this.reports.exportCsv(query);
     res.setHeader(
       'Content-Disposition',

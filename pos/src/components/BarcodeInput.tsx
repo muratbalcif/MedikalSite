@@ -4,24 +4,32 @@ export const BarcodeInput = forwardRef<
   HTMLInputElement,
   {
     onSubmit: (value: string) => void;
+    /** Every change of the text, for a list that filters while typing. */
+    onChange?: (value: string) => void;
     disabled?: boolean;
   }
->(function BarcodeInput({ onSubmit, disabled }, ref) {
+>(function BarcodeInput({ onSubmit, onChange, disabled }, ref) {
   const [value, setValue] = useState("");
   // The field takes focus after every scan. On a tablet the keyboard would open
   // each time and cover the cart, so it opens only when the field is tapped.
   const [typing, setTyping] = useState(false);
 
+  function change(next: string) {
+    setValue(next);
+    onChange?.(next);
+  }
+
   function submit() {
     const q = value.trim();
     if (!q) return;
     onSubmit(q);
-    setValue("");
+    change("");
     setTyping(false);
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
-    if (e.key === "Enter") {
+    // Scanners end a code with Enter or Tab. Tab in an empty field moves on.
+    if (e.key === "Enter" || (e.key === "Tab" && !e.shiftKey && value.trim())) {
       e.preventDefault();
       submit();
     }
@@ -41,7 +49,7 @@ export const BarcodeInput = forwardRef<
           ref={ref}
           value={value}
           disabled={disabled}
-          onChange={(e) => setValue(e.target.value)}
+          onChange={(e) => change(e.target.value)}
           onKeyDown={onKeyDown}
           inputMode={typing ? "text" : "none"}
           onPointerDown={() => setTyping(true)}

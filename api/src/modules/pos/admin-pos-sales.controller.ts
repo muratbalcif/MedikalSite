@@ -38,8 +38,10 @@ export class AdminPosSalesController {
   @Permissions('pos.read')
   @ApiOperation({ summary: 'POS kasiyer listesi (filtre için)' })
   @ApiOkResponse({ type: [AdminPosCashierDto] })
-  cashiers(): Promise<AdminPosCashierDto[]> {
-    return this.posAdmin.listCashiers();
+  cashiers(
+    @Req() request: Request & { user: AuthenticatedUser },
+  ): Promise<AdminPosCashierDto[]> {
+    return this.posAdmin.listCashiers(request.user);
   }
 
   @Get('sales')

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   amountsEqual,
-  estimateCartTotal,
   formatTry,
   lineTotal,
   sumAmounts,
@@ -23,18 +22,6 @@ describe("money utils", () => {
   it("sums and compares amounts", () => {
     expect(sumAmounts(["400", "300", "300"])).toBe("1000.00");
     expect(amountsEqual("1000", "1000.00")).toBe(true);
-  });
-
-  it("estimates cart total with discount", () => {
-    expect(
-      estimateCartTotal(
-        [
-          { unitPrice: "100", quantity: 2 },
-          { unitPrice: "50", quantity: 1 },
-        ],
-        "20",
-      ),
-    ).toBe("230.00");
   });
 });
 
@@ -136,11 +123,6 @@ describe("cart store", () => {
     expect(usePosStore.getState().cart[0]!.quantity).toBe(2);
     usePosStore.getState().removeLine("p1");
     expect(usePosStore.getState().cart).toHaveLength(0);
-  });
-
-  it("blocks empty estimated total as zero", () => {
-    usePosStore.getState().resetSale();
-    expect(usePosStore.getState().estimatedTotal()).toBe("0.00");
   });
 });
 

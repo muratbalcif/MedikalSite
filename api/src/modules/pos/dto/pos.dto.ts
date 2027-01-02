@@ -4,8 +4,9 @@ import {
   PosPaymentStatus,
   PosSaleStatus,
 } from '@prisma/client';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
   ArrayMinSize,
   IsArray,
   IsEnum,
@@ -139,6 +140,34 @@ export class PosProductLookupQueryDto {
   @IsOptional()
   @IsUUID()
   categoryId?: string;
+
+  @ApiPropertyOptional({ format: 'uuid', description: 'Uses their prices' })
+  @IsOptional()
+  @IsUUID()
+  customerId?: string;
+}
+
+export class PosProductsByIdQueryDto {
+  @ApiProperty({ type: [String], format: 'uuid', maxItems: 100 })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.split(',') : value,
+  )
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(100)
+  @IsUUID(undefined, { each: true })
+  ids!: string[];
+
+  @ApiPropertyOptional({ format: 'uuid', description: 'Uses their prices' })
+  @IsOptional()
+  @IsUUID()
+  customerId?: string;
+}
+
+export class PosRecentProductsQueryDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  registerId!: string;
 
   @ApiPropertyOptional({ format: 'uuid', description: 'Uses their prices' })
   @IsOptional()
@@ -343,12 +372,20 @@ export class PosSaleResponseDto {
   account!: PosAccountSnapshotDto | null;
 }
 
-export class PosProductCategoryDto {
+export class PosCategoryRefDto {
   @ApiProperty()
   id!: string;
 
   @ApiProperty()
   name!: string;
+}
+
+export class PosProductCategoryDto extends PosCategoryRefDto {
+  @ApiProperty({
+    type: [PosCategoryRefDto],
+    description: 'From the top category down to this one',
+  })
+  path!: PosCategoryRefDto[];
 }
 
 export class PosProductLookupDto {
@@ -378,6 +415,12 @@ export class PosProductLookupDto {
 
   @ApiProperty({ description: 'Brand name, for shelf labels' })
   brand!: string;
+
+  @ApiPropertyOptional({ nullable: true })
+  model!: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  imageUrl!: string | null;
 
   @ApiProperty({ type: PosProductCategoryDto })
   category!: PosProductCategoryDto;

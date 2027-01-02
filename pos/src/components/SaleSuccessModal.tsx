@@ -1,4 +1,5 @@
 import { ModalShell } from "./CustomerModal";
+import { paymentLabel } from "./PaymentModal";
 import type { PosSale } from "../types/api";
 import { formatTry } from "../utils/money";
 
@@ -21,7 +22,7 @@ export function SaleSuccessModal({
       <ul className="mt-4 space-y-1 text-sm text-slate-600">
         {sale.payments.map((p) => (
           <li key={p.id} className="flex justify-between">
-            <span>{p.method}</span>
+            <span>{paymentLabel(p.method)}</span>
             <span className="tabular-nums">{formatTry(p.amount)}</span>
           </li>
         ))}
@@ -32,7 +33,7 @@ export function SaleSuccessModal({
         onClick={onNewSale}
         className="mt-6 w-full rounded-2xl bg-[var(--primary)] py-4 text-lg font-bold text-white"
       >
-        N · Yeni Satış
+        Yeni satış (Enter)
       </button>
     </ModalShell>
   );

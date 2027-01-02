@@ -20,12 +20,17 @@ import { InventoryService } from '../inventory/inventory.service';
 import { AccountingService } from '../payments/accounting.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreatePosReturnDto, PosReturnResponseDto } from './dto/pos-phase5.dto';
+import { seesOnlyOwnSales } from './pos-access.util';
 
 const returnInclude = {
   items: true,
   payments: true,
   sale: { select: { id: true, saleNumber: true, status: true } },
 } as const;
+
+type PosReturnRow = Prisma.PosReturnGetPayload<{
+  include: typeof returnInclude;
+}>;
 
 @Injectable()
 export class PosReturnService {
@@ -52,7 +57,7 @@ export class PosReturnService {
         where: { idempotencyKey: key },
         include: returnInclude,
       });
-      if (existing) return this.toResponse(existing);
+      if (existing) return this.replay(existing, saleId, dto, actor);
     }
 
     try {
@@ -66,18 +71,23 @@ export class PosReturnService {
             where: { idempotencyKey: key },
             include: returnInclude,
           });
-          if (again) return again;
+          if (again) {
+            this.assertSameRequest(again, saleId, dto, actor);
+            return again;
+          }
         }
 
         const sale = await tx.posSale.findUnique({
           where: { id: saleId },
           include: {
             items: true,
-            payments: true,
+            payments: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
             returns: { include: { items: true, payments: true } },
           },
         });
-        if (!sale) throw new NotFoundException('POS satış bulunamadı');
+        if (!sale || (seesOnlyOwnSales(actor) && sale.userId !== actor.id)) {
+          throw new NotFoundException('POS satış bulunamadı');
+        }
         if (sale.status === PosSaleStatus.CANCELLED) {
           throw new BadRequestException('İptal edilmiş satış iade edilemez');
         }
@@ -142,17 +152,21 @@ export class PosReturnService {
             .filter((ri) => ri.saleItemId === saleItemId)
             .reduce((acc, ri) => acc.add(ri.lineRefund), new Prisma.Decimal(0));
 
-          let lineRefund: Prisma.Decimal;
-          if (already + qty === item.quantity) {
-            // Final slice: exact remainder so full return equals lineTotal.
-            lineRefund = new Prisma.Decimal(item.lineTotal).sub(priorRefunds);
-          } else {
-            lineRefund = new Prisma.Decimal(item.lineTotal)
-              .mul(qty)
-              .div(item.quantity)
-              .toDecimalPlaces(2);
-          }
-          if (lineRefund.lessThanOrEqualTo(0) && qty > 0) {
+          // The last slice takes the exact rest, so a full return equals
+          // lineTotal. Earlier slices round, but never past that rest. A fully
+          // discounted line is returned for 0.
+          const rest = new Prisma.Decimal(item.lineTotal).sub(priorRefunds);
+          const lineRefund =
+            already + qty === item.quantity
+              ? rest
+              : Prisma.Decimal.min(
+                  rest,
+                  new Prisma.Decimal(item.lineTotal)
+                    .mul(qty)
+                    .div(item.quantity)
+                    .toDecimalPlaces(2),
+                );
+          if (lineRefund.lessThan(0)) {
             throw new BadRequestException('İade tutarı hesaplanamadı');
           }
 
@@ -222,7 +236,7 @@ export class PosReturnService {
           );
         }
 
-        if (sale.customerId) {
+        if (sale.customerId && totalAmount.greaterThan(0)) {
           await this.accounting.recordIfAbsent({
             tx,
             userId: sale.customerId,
@@ -253,20 +267,23 @@ export class PosReturnService {
           }
         }
 
-        // Mark original payments REFUNDED when fully refunded for that method.
+        // A method's refunds fill its payments in order; a payment is REFUNDED
+        // only when it is covered whole.
+        const covered = new Map(refundedByMethod);
+        for (const p of paymentAlloc) {
+          covered.set(p.method, p.amount.add(covered.get(p.method) ?? 0));
+        }
         for (const op of sale.payments) {
-          const prior =
-            refundedByMethod.get(op.method) ?? new Prisma.Decimal(0);
-          const thisRefund =
-            paymentAlloc.find((p) => p.method === op.method)?.amount ??
-            new Prisma.Decimal(0);
-          const totalRefunded = prior.add(thisRefund);
-          if (totalRefunded.greaterThanOrEqualTo(op.amount)) {
-            await tx.posPayment.update({
-              where: { id: op.id },
-              data: { status: PosPaymentStatus.REFUNDED },
-            });
+          const left = covered.get(op.method) ?? new Prisma.Decimal(0);
+          if (left.lessThan(op.amount)) {
+            covered.set(op.method, new Prisma.Decimal(0));
+            continue;
           }
+          covered.set(op.method, left.sub(op.amount));
+          await tx.posPayment.update({
+            where: { id: op.id },
+            data: { status: PosPaymentStatus.REFUNDED },
+          });
         }
 
         // Fully returned?
@@ -314,10 +331,50 @@ export class PosReturnService {
           where: { idempotencyKey: key },
           include: returnInclude,
         });
-        if (existing) return this.toResponse(existing);
+        if (existing) return this.replay(existing, saleId, dto, actor);
         throw new ConflictException('POS iade çakışması');
       }
       throw error;
+    }
+  }
+
+  private replay(
+    existing: PosReturnRow,
+    saleId: string,
+    dto: CreatePosReturnDto,
+    actor: AuthenticatedUser,
+  ): PosReturnResponseDto {
+    this.assertSameRequest(existing, saleId, dto, actor);
+    return this.toResponse(existing);
+  }
+
+  private assertSameRequest(
+    existing: PosReturnRow,
+    saleId: string,
+    dto: CreatePosReturnDto,
+    actor: AuthenticatedUser,
+  ): void {
+    const lines = (rows: { saleItemId: string; quantity: number }[]) => {
+      const merged = new Map<string, number>();
+      for (const row of rows) {
+        merged.set(
+          row.saleItemId,
+          (merged.get(row.saleItemId) ?? 0) + row.quantity,
+        );
+      }
+      return [...merged]
+        .map(([id, qty]) => `${id}:${qty}`)
+        .sort()
+        .join('|');
+    };
+    if (
+      existing.saleId !== saleId ||
+      existing.userId !== actor.id ||
+      lines(existing.items) !== lines(dto.items)
+    ) {
+      throw new ConflictException(
+        'Bu iade anahtarı farklı bir iade için kullanılmış',
+      );
     }
   }
 
@@ -339,13 +396,15 @@ export class PosReturnService {
     totalAmount: Prisma.Decimal,
     clientPayments?: Array<{ method: PosPaymentMethod; amount: number }>,
   ): Array<{ method: PosPaymentMethod; amount: Prisma.Decimal }> {
+    // Refunds are kept per method: subtract them once from the method's total,
+    // not from each of its payments.
     const remainingByMethod = new Map<PosPaymentMethod, Prisma.Decimal>();
     for (const p of originalPayments) {
-      const used = alreadyRefunded.get(p.method) ?? new Prisma.Decimal(0);
-      const rem = new Prisma.Decimal(p.amount).sub(used);
-      const clamped = rem.greaterThan(0) ? rem : new Prisma.Decimal(0);
       const prev = remainingByMethod.get(p.method) ?? new Prisma.Decimal(0);
-      remainingByMethod.set(p.method, prev.add(clamped));
+      remainingByMethod.set(p.method, prev.add(p.amount));
+    }
+    for (const [method, paid] of remainingByMethod) {
+      remainingByMethod.set(method, paid.sub(alreadyRefunded.get(method) ?? 0));
     }
 
     if (clientPayments?.length) {

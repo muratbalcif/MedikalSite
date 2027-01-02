@@ -2,11 +2,18 @@ import { useQuery } from "@tanstack/react-query";
 import { listRegisters } from "../../api/pos";
 import { friendlyErrorMessage } from "../../api/http";
 import type { AuthUser, PosRegister } from "../../types/api";
-import { useEffect } from "react";
+import { useCallback, useEffect } from "react";
+
+const lastRegisterKey = (userId: string) => `fs_pos_register:${userId}`;
+
+/** After this the register is asked again. */
+export function forgetRegister(userId: string): void {
+  localStorage.removeItem(lastRegisterKey(userId));
+}
 
 export function RegisterSelectPage({
   user,
-  onSelected,
+  onSelected: onDone,
   onLogout,
   windowsDownloadHref,
 }: {
@@ -21,11 +28,23 @@ export function RegisterSelectPage({
     queryFn: listRegisters,
   });
 
+  const onSelected = useCallback(
+    (register: PosRegister) => {
+      localStorage.setItem(lastRegisterKey(user.id), register.id);
+      onDone(register);
+    },
+    [user.id, onDone],
+  );
+
+  // A reload goes on at the same register, where the cart was left.
   useEffect(() => {
-    if (query.data?.length === 1) {
-      onSelected(query.data[0]!);
-    }
-  }, [query.data, onSelected]);
+    const last = localStorage.getItem(lastRegisterKey(user.id));
+    const register =
+      query.data?.length === 1
+        ? query.data[0]
+        : query.data?.find((r) => r.id === last);
+    if (register) onSelected(register);
+  }, [query.data, onSelected, user.id]);
 
   return (
     <div className="flex h-full flex-col bg-[var(--bg)]">

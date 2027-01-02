@@ -97,7 +97,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/pos/download", label: "POS · Windows indir", permission: "pos.sell" },
   { href: "/pos/registers", label: "POS · Kasalar", permission: "pos.read" },
   { href: "/pos/sales", label: "POS · Satışlar", permission: "pos.read" },
-  { href: "/pos/reports", label: "POS · Raporlar", permission: "pos.read" },
+  { href: "/pos/reports", label: "POS · Raporlar", permission: "pos.register" },
   { href: "/invoices", label: "Faturalar", permission: "invoice.read" },
   { href: "/customers", label: "Müşteriler", permission: "customer.read" },
   { href: "/payments", label: "Ödemeler", permission: "payment.read" },

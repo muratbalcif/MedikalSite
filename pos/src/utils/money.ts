@@ -27,16 +27,3 @@ export function sumAmounts(values: Array<string | number>): string {
 export function amountsEqual(a: string | number, b: string | number): boolean {
   return money(a).equals(money(b));
 }
-
-/** Cart display total before backend recalculation. */
-export function estimateCartTotal(
-  lines: Array<{ unitPrice: string; quantity: number; lineDiscount?: string }>,
-  cartDiscountAmount = "0",
-): string {
-  const gross = lines.reduce((acc, line) => {
-    const lineGross = money(line.unitPrice).mul(line.quantity);
-    const disc = money(line.lineDiscount ?? 0);
-    return acc.add(Decimal.max(lineGross.sub(disc), 0));
-  }, money(0));
-  return Decimal.max(gross.sub(money(cartDiscountAmount)), 0).toFixed(2);
-}

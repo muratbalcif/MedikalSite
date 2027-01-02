@@ -15,12 +15,7 @@ import {
   Prisma,
   UserType,
 } from '@prisma/client';
-import {
-  extractInclusiveTax,
-  multiplyMoney,
-  sumMoney,
-  toMoneyString,
-} from '../../common/utils/money.util';
+import { sumMoney, toMoneyString } from '../../common/utils/money.util';
 import { EnvironmentVariables } from '../../config/env.validation';
 import { AuditService } from '../audit/audit.service';
 import { AuthenticatedUser } from '../auth/types/authenticated-user.type';
@@ -36,6 +31,8 @@ import {
   PosRegisterDto,
   PosSaleResponseDto,
 } from './dto/pos.dto';
+import { seesOnlyOwnSales } from './pos-access.util';
+import { CartLineInput, priceCart } from './pos-cart.util';
 
 const posSaleInclude = {
   items: { orderBy: { createdAt: 'asc' as const } },
@@ -74,8 +71,55 @@ const posProductSelect = {
   vatRate: true,
   brand: { select: { name: true } },
   category: { select: { id: true, name: true } },
+  images: {
+    select: { url: true },
+    orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
+    take: 1,
+  },
+  attributes: {
+    where: {
+      OR: [
+        { key: 'model' },
+        { name: { equals: 'Model', mode: 'insensitive' } },
+      ],
+    },
+    select: { value: true },
+    take: 1,
+  },
   inventory: { select: { quantity: true, reservedQuantity: true } },
 } satisfies Prisma.ProductSelect;
+
+/** Every word must occur in the name, brand, model or code. */
+function matchesWords(text: string): Prisma.ProductWhereInput[] {
+  return text.split(/\s+/).map((word) => {
+    const contains = turkishCases(word).map((value) => ({
+      contains: value,
+      mode: 'insensitive' as const,
+    }));
+    return {
+      OR: [
+        { sku: { contains: word, mode: 'insensitive' } },
+        ...contains.flatMap((match): Prisma.ProductWhereInput[] => [
+          { name: match },
+          { brand: { name: match } },
+          {
+            attributes: {
+              some: {
+                value: match,
+                OR: [
+                  { key: 'model' },
+                  { name: { equals: 'Model', mode: 'insensitive' } },
+                ],
+              },
+            },
+          },
+        ]),
+      ],
+    };
+  });
+}
+
+type CategoryNode = { id: string; name: string; parentId: string | null };
 
 type PosProductRecord = Prisma.ProductGetPayload<{
   select: typeof posProductSelect;
@@ -121,26 +165,17 @@ export class PosService {
       throw new BadRequestException('Arama metni gerekli');
     }
 
-    let customerContext: { customerId?: string; userType?: UserType } = {};
-    if (customerId) {
-      const customer = await this.prisma.user.findUnique({
-        where: { id: customerId },
-        select: { id: true, userType: true, status: true },
-      });
-      if (customer?.status === 'ACTIVE') {
-        customerContext = {
-          customerId: customer.id,
-          userType: customer.userType,
-        };
-      }
-    }
+    const categories = await this.loadCategories();
+    const inCategory = categoryId
+      ? { in: this.withSubcategories(categories, categoryId) }
+      : undefined;
 
     // Exact barcode / SKU first, on its own so the limit cannot cut it off.
     const exact = query
       ? await this.prisma.product.findMany({
           where: {
             ...POS_SELLABLE,
-            categoryId,
+            categoryId: inCategory,
             OR: [
               { barcode: query },
               { sku: { equals: query, mode: 'insensitive' } },
@@ -152,13 +187,9 @@ export class PosService {
     const named = await this.prisma.product.findMany({
       where: {
         ...POS_SELLABLE,
-        categoryId,
+        categoryId: inCategory,
         id: { notIn: exact.map((p) => p.id) },
-        OR: query
-          ? turkishCases(query).map((name) => ({
-              name: { contains: name, mode: 'insensitive' as const },
-            }))
-          : undefined,
+        AND: query ? matchesWords(query) : undefined,
       },
       select: posProductSelect,
       take: categoryId ? 100 : 25,
@@ -166,7 +197,91 @@ export class PosService {
     });
     const products = [...exact, ...named];
 
-    return this.toPosProducts(products, customerContext);
+    return this.toPosProducts(
+      products,
+      categories,
+      await this.priceContext(customerId),
+    );
+  }
+
+  /** Products last sold at this register, newest first. */
+  async recentProducts(
+    registerId: string,
+    customerId?: string,
+  ): Promise<PosProductLookupDto[]> {
+    const sold = await this.prisma.posSaleItem.findMany({
+      where: {
+        sale: { registerId, status: { not: PosSaleStatus.CANCELLED } },
+        product: POS_SELLABLE,
+      },
+      select: { productId: true },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    });
+    const ids = [...new Set(sold.map((item) => item.productId!))].slice(0, 24);
+    return this.productsById(ids, customerId);
+  }
+
+  /** In the order of `ids`; products that cannot be sold are left out. */
+  async productsById(
+    ids: string[],
+    customerId?: string,
+  ): Promise<PosProductLookupDto[]> {
+    const products = await this.prisma.product.findMany({
+      where: { id: { in: ids }, ...POS_SELLABLE },
+      select: posProductSelect,
+    });
+    products.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+    return this.toPosProducts(
+      products,
+      await this.loadCategories(),
+      await this.priceContext(customerId),
+    );
+  }
+
+  private async priceContext(
+    customerId?: string | null,
+  ): Promise<{ customerId?: string; userType?: UserType }> {
+    if (!customerId) return {};
+    const customer = await this.prisma.user.findUnique({
+      where: { id: customerId },
+      select: { id: true, userType: true, status: true },
+    });
+    return customer?.status === 'ACTIVE'
+      ? { customerId: customer.id, userType: customer.userType }
+      : {};
+  }
+
+  private async loadCategories(): Promise<Map<string, CategoryNode>> {
+    const rows = await this.prisma.category.findMany({
+      select: { id: true, name: true, parentId: true },
+    });
+    return new Map(rows.map((row) => [row.id, row]));
+  }
+
+  /** From the top category down to this one. */
+  private categoryPath(
+    categories: Map<string, CategoryNode>,
+    id: string,
+  ): { id: string; name: string }[] {
+    const path: { id: string; name: string }[] = [];
+    let node = categories.get(id);
+    // The length check ends a parent loop, which the database does not forbid.
+    while (node && path.length < 20) {
+      path.unshift({ id: node.id, name: node.name });
+      node = node.parentId ? categories.get(node.parentId) : undefined;
+    }
+    return path;
+  }
+
+  private withSubcategories(
+    categories: Map<string, CategoryNode>,
+    categoryId: string,
+  ): string[] {
+    const below = [...categories.keys()].filter((id) =>
+      this.categoryPath(categories, id).some((node) => node.id === categoryId),
+    );
+    return below.length ? below : [categoryId];
   }
 
   /**
@@ -185,13 +300,14 @@ export class PosService {
     });
     const page = rows.slice(0, query.limit);
     return {
-      items: await this.toPosProducts(page),
+      items: await this.toPosProducts(page, await this.loadCategories()),
       nextCursor: rows.length > query.limit ? page[page.length - 1].id : null,
     };
   }
 
   private async toPosProducts(
     products: PosProductRecord[],
+    categories: Map<string, CategoryNode>,
     context: { customerId?: string; userType?: UserType } = {},
   ): Promise<PosProductLookupDto[]> {
     const prices = await this.prices.resolvePricesForProducts(
@@ -215,9 +331,51 @@ export class PosService {
           (p.inventory?.quantity ?? 0) - (p.inventory?.reservedQuantity ?? 0),
         ),
         brand: p.brand.name,
-        category: p.category,
+        model: p.attributes[0]?.value ?? null,
+        imageUrl: p.images[0]?.url ?? null,
+        category: {
+          ...p.category,
+          path: this.categoryPath(categories, p.category.id),
+        },
       };
     });
+  }
+
+  /** Another cashier's sale is reported as missing, so numbers cannot be probed. */
+  private assertVisible(
+    sale: { userId: string } | null,
+    actor: AuthenticatedUser,
+  ): void {
+    if (!sale || (seesOnlyOwnSales(actor) && sale.userId !== actor.id)) {
+      throw new NotFoundException('POS satış bulunamadı');
+    }
+  }
+
+  async getOwnSaleById(
+    id: string,
+    actor: AuthenticatedUser,
+  ): Promise<PosSaleResponseDto> {
+    const sale = await this.getSaleById(id);
+    this.assertVisible(sale, actor);
+    return sale;
+  }
+
+  /** Lets a client that lost the answer learn whether its sale was recorded. */
+  async getSaleByKey(
+    key: string,
+    actor: AuthenticatedUser,
+  ): Promise<PosSaleResponseDto> {
+    const sale = await this.prisma.posSale.findUnique({
+      where: { idempotencyKey: key },
+      include: posSaleInclude,
+    });
+    if (!sale || sale.userId !== actor.id) {
+      throw new NotFoundException('POS satış bulunamadı');
+    }
+    return this.toResponse(
+      sale,
+      await this.optionalAccountSnapshot(sale.customerId),
+    );
   }
 
   async getSaleById(id: string): Promise<PosSaleResponseDto> {
@@ -234,14 +392,15 @@ export class PosService {
 
   async getSaleByNumber(
     saleNumber: string,
-  ): Promise<PosSaleResponseDto | null> {
+    actor: AuthenticatedUser,
+  ): Promise<PosSaleResponseDto> {
     const normalized = saleNumber.trim().toUpperCase();
-    if (!normalized) return null;
     const sale = await this.prisma.posSale.findUnique({
       where: { saleNumber: normalized },
       include: posSaleInclude,
     });
-    if (!sale) return null;
+    if (!sale) throw new NotFoundException('POS satış bulunamadı');
+    this.assertVisible(sale, actor);
     return this.toResponse(
       sale,
       await this.optionalAccountSnapshot(sale.customerId),
@@ -271,12 +430,7 @@ export class PosService {
         where: { idempotencyKey: key },
         include: posSaleInclude,
       });
-      if (existing) {
-        return this.toResponse(
-          existing,
-          await this.optionalAccountSnapshot(existing.customerId),
-        );
-      }
+      if (existing) return this.replay(existing, dto, actor);
     }
 
     const register = await this.prisma.posRegister.findUnique({
@@ -363,22 +517,13 @@ export class PosService {
       });
     }
 
-    const linePlans: Array<{
-      productId: string;
-      productName: string;
-      sku: string;
-      barcode: string | null;
-      quantity: number;
-      unitPrice: Prisma.Decimal;
-      discountAmount: Prisma.Decimal;
-      taxRate: Prisma.Decimal;
-      taxAmount: Prisma.Decimal;
-      lineSubtotal: Prisma.Decimal;
-      lineTotal: Prisma.Decimal;
-    }> = [];
-
-    let lineDiscountSum = new Prisma.Decimal(0);
-    let grossBeforeCartDiscount = new Prisma.Decimal(0);
+    const linePlans: Array<
+      CartLineInput & {
+        productName: string;
+        sku: string;
+        barcode: string | null;
+      }
+    > = [];
 
     for (const [productId, { quantity, discount }] of qtyByProduct) {
       const product = productById.get(productId)!;
@@ -393,16 +538,6 @@ export class PosService {
       }
       // Backend is source of truth — ignore any client unitPrice.
       const unitPrice = new Prisma.Decimal(resolved.amount);
-      const gross = multiplyMoney(unitPrice, quantity);
-      const discountAmount = discount.greaterThan(gross) ? gross : discount;
-      const lineTotal = gross.sub(discountAmount);
-      const taxRate = new Prisma.Decimal(product.vatRate);
-      const taxAmount = extractInclusiveTax(lineTotal, taxRate);
-      const lineSubtotal = lineTotal.sub(taxAmount);
-
-      lineDiscountSum = lineDiscountSum.add(discountAmount);
-      grossBeforeCartDiscount = grossBeforeCartDiscount.add(lineTotal);
-
       linePlans.push({
         productId,
         productName: product.name,
@@ -410,55 +545,23 @@ export class PosService {
         barcode: product.barcode,
         quantity,
         unitPrice,
-        discountAmount,
-        taxRate,
-        taxAmount,
-        lineSubtotal,
-        lineTotal,
+        discountAmount: discount,
+        taxRate: new Prisma.Decimal(product.vatRate),
       });
     }
 
-    let cartDiscount = new Prisma.Decimal(0);
-    if (dto.cartDiscountPercent != null && dto.cartDiscountPercent > 0) {
-      cartDiscount = cartDiscount.add(
-        grossBeforeCartDiscount
-          .mul(dto.cartDiscountPercent)
-          .div(100)
-          .toDecimalPlaces(2),
-      );
-    }
-    if (dto.cartDiscountAmount != null && dto.cartDiscountAmount > 0) {
-      cartDiscount = cartDiscount.add(dto.cartDiscountAmount);
-    }
-    if (cartDiscount.greaterThan(grossBeforeCartDiscount)) {
-      cartDiscount = grossBeforeCartDiscount;
-    }
-
-    const totalDiscount = lineDiscountSum.add(cartDiscount);
-    if (totalDiscount.greaterThan(0)) {
+    const cart = this.priceLines(linePlans, dto);
+    const { subtotal, taxTotal, grandTotal, discountTotal } = cart;
+    if (discountTotal.greaterThan(0)) {
       if (!this.hasPermission(actor, 'pos.discount')) {
         throw new ForbiddenException('İndirim yetkisi yok (pos.discount)');
       }
-      const grossAll = sumMoney(
-        linePlans.map((l) => multiplyMoney(l.unitPrice, l.quantity)),
-      );
-      if (
-        grossAll.greaterThan(0) &&
-        totalDiscount.div(grossAll).greaterThan(MAX_DISCOUNT_RATIO)
-      ) {
+      if (discountTotal.div(cart.gross).greaterThan(MAX_DISCOUNT_RATIO)) {
         throw new BadRequestException(
           `İndirim toplamı brütün %${MAX_DISCOUNT_RATIO.mul(100).toFixed(0)} oranını aşamaz`,
         );
       }
     }
-
-    // Allocate cart discount proportionally across lines for tax snapshot.
-    const adjustedLines = this.allocateCartDiscount(linePlans, cartDiscount);
-    const subtotal = sumMoney(adjustedLines.map((l) => l.lineSubtotal));
-    const taxTotal = sumMoney(adjustedLines.map((l) => l.taxAmount));
-    const linesGross = sumMoney(adjustedLines.map((l) => l.lineTotal));
-    const grandTotal = linesGross; // cart discount already applied into lineTotals
-    const discountTotal = totalDiscount;
 
     const paymentSum = sumMoney(
       dto.payments.map((p) => new Prisma.Decimal(p.amount)),
@@ -477,7 +580,10 @@ export class PosService {
             where: { idempotencyKey: key },
             include: posSaleInclude,
           });
-          if (raced) return raced;
+          if (raced) {
+            this.assertSameRequest(raced, dto, actor);
+            return raced;
+          }
         }
 
         const saleNumber = await this.nextSaleNumber(tx);
@@ -496,7 +602,7 @@ export class PosService {
             idempotencyKey: key,
             completedAt: new Date(),
             items: {
-              create: adjustedLines.map((line) => ({
+              create: cart.lines.map((line) => ({
                 productId: line.productId,
                 productName: line.productName,
                 sku: line.sku,
@@ -522,7 +628,11 @@ export class PosService {
           include: posSaleInclude,
         });
 
-        for (const item of created.items) {
+        // One fixed order, so two sales cannot wait for each other's stock rows.
+        const byProduct = [...created.items].sort((a, b) =>
+          (a.productId ?? '') < (b.productId ?? '') ? -1 : 1,
+        );
+        for (const item of byProduct) {
           if (!item.productId) continue;
           await this.inventory.sellAvailableInTransaction(
             tx,
@@ -601,12 +711,7 @@ export class PosService {
             where: { idempotencyKey: key },
             include: posSaleInclude,
           });
-          if (existing) {
-            return this.toResponse(
-              existing,
-              await this.optionalAccountSnapshot(existing.customerId),
-            );
-          }
+          if (existing) return this.replay(existing, dto, actor);
         }
         throw new ConflictException('POS satış oluşturma çakışması');
       }
@@ -645,47 +750,88 @@ export class PosService {
     };
   }
 
-  private allocateCartDiscount(
-    lines: Array<{
-      productId: string;
-      productName: string;
-      sku: string;
-      barcode: string | null;
-      quantity: number;
-      unitPrice: Prisma.Decimal;
-      discountAmount: Prisma.Decimal;
-      taxRate: Prisma.Decimal;
-      taxAmount: Prisma.Decimal;
-      lineSubtotal: Prisma.Decimal;
-      lineTotal: Prisma.Decimal;
-    }>,
-    cartDiscount: Prisma.Decimal,
+  private priceLines<T extends CartLineInput>(
+    lines: T[],
+    dto: CreatePosSaleDto,
   ) {
-    if (cartDiscount.lessThanOrEqualTo(0)) {
-      return lines;
-    }
-    const base = sumMoney(lines.map((l) => l.lineTotal));
-    if (base.lessThanOrEqualTo(0)) return lines;
-
-    let remaining = cartDiscount;
-    return lines.map((line, index) => {
-      const isLast = index === lines.length - 1;
-      const share = isLast
-        ? remaining
-        : cartDiscount.mul(line.lineTotal).div(base).toDecimalPlaces(2);
-      if (!isLast) remaining = remaining.sub(share);
-      const lineTotal = line.lineTotal.sub(share);
-      const discountAmount = line.discountAmount.add(share);
-      const taxAmount = extractInclusiveTax(lineTotal, line.taxRate);
-      const lineSubtotal = lineTotal.sub(taxAmount);
-      return {
-        ...line,
-        discountAmount,
-        taxAmount,
-        lineSubtotal,
-        lineTotal,
-      };
+    return priceCart(lines, {
+      percent: dto.cartDiscountPercent,
+      amount: dto.cartDiscountAmount,
     });
+  }
+
+  private async replay(
+    sale: PosSaleRow,
+    dto: CreatePosSaleDto,
+    actor: AuthenticatedUser,
+  ): Promise<PosSaleResponseDto> {
+    this.assertSameRequest(sale, dto, actor);
+    return this.toResponse(
+      sale,
+      await this.optionalAccountSnapshot(sale.customerId),
+    );
+  }
+
+  /**
+   * A reused key must carry the same sale. The stored lines are priced again
+   * with the discounts of the request, so a later price change is no conflict.
+   */
+  private assertSameRequest(
+    sale: PosSaleRow,
+    dto: CreatePosSaleDto,
+    actor: AuthenticatedUser,
+  ): void {
+    const wanted = new Map<
+      string,
+      { quantity: number; discount: Prisma.Decimal }
+    >();
+    for (const item of dto.items) {
+      const prev = wanted.get(item.productId);
+      wanted.set(item.productId, {
+        quantity: (prev?.quantity ?? 0) + item.quantity,
+        discount: new Prisma.Decimal(item.discountAmount ?? 0).add(
+          prev?.discount ?? 0,
+        ),
+      });
+    }
+    const payments = (
+      rows: CreatePosSaleDto['payments'] | PosSaleRow['payments'],
+    ) =>
+      rows
+        .map(
+          (p) =>
+            `${p.method}:${toMoneyString(p.amount)}:${p.referenceNumber ?? ''}`,
+        )
+        .sort()
+        .join('|');
+    const repriced = this.priceLines(
+      sale.items.map((item) => ({
+        productId: item.productId ?? '',
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        taxRate: item.taxRate,
+        discountAmount:
+          wanted.get(item.productId ?? '')?.discount ?? new Prisma.Decimal(0),
+      })),
+      dto,
+    );
+    const same =
+      sale.userId === actor.id &&
+      sale.registerId === dto.registerId &&
+      sale.customerId === (dto.customerId ?? null) &&
+      (sale.note ?? '') === (dto.note ?? '') &&
+      sale.items.length === wanted.size &&
+      sale.items.every(
+        (item, index) =>
+          wanted.get(item.productId ?? '')?.quantity === item.quantity &&
+          repriced.lines[index].discountAmount.equals(item.discountAmount),
+      ) &&
+      payments(sale.payments) === payments(dto.payments);
+    if (!same) {
+      throw new ConflictException(
+        'Bu satış anahtarı farklı bir satış için kullanılmış',
+      );
+    }
   }
 
   private async nextSaleNumber(tx: Prisma.TransactionClient): Promise<string> {

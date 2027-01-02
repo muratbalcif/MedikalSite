@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { friendlyErrorMessage } from "../api/http";
 import { fetchCatalogPage, lookupProducts } from "../api/pos";
 import type { PosProductLookup } from "../types/api";
+import { idbGet, idbPut } from "./idb";
 
 type Snapshot = { items: PosProductLookup[]; syncedAt: number };
 
@@ -17,7 +18,7 @@ interface CatalogState {
 }
 
 /** The API cannot be reached, as opposed to an answer that says no. */
-function isUnreachable(error: unknown): boolean {
+export function isUnreachable(error: unknown): boolean {
   const status = (error as { status?: unknown } | null)?.status;
   return (
     error instanceof TypeError ||
@@ -89,60 +90,74 @@ export async function searchProducts(
   }
 }
 
-/** Same rules as the API: exact barcode or code first, then name. */
+const collator = new Intl.Collator("tr");
+
+/** "IŞIK", "ışık" and "isik" are the same word when searching. */
+export function foldText(text: string): string {
+  return text
+    .toLocaleLowerCase("tr-TR")
+    .replace(/ı/g, "i")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+// Folding thousands of names on every key press is slow; items never change.
+const haystacks = new WeakMap<PosProductLookup, string>();
+function haystack(item: PosProductLookup): string {
+  let text = haystacks.get(item);
+  if (text === undefined) {
+    text = foldText(
+      [item.name, item.brand, item.model, item.sku].filter(Boolean).join(" "),
+    );
+    haystacks.set(item, text);
+  }
+  return text;
+}
+
+/** From the top category down; one level while the API is older. */
+export function categoryPath(item: PosProductLookup) {
+  return item.category ? (item.category.path ?? [item.category]) : [];
+}
+
+/** Same rules as the API: exact barcode or code first, then every word. */
+export function matchProducts(
+  items: PosProductLookup[],
+  q: string,
+  categoryId?: string,
+): PosProductLookup[] {
+  const code = q.trim().toLowerCase();
+  const words = foldText(q).split(/\s+/).filter(Boolean);
+  const inCategory = categoryId
+    ? items.filter((item) =>
+        categoryPath(item).some((node) => node.id === categoryId),
+      )
+    : items;
+  if (!code) return inCategory;
+  const isExact = (item: PosProductLookup) =>
+    item.barcode?.toLowerCase() === code || item.sku.toLowerCase() === code;
+  return [
+    ...inCategory.filter(isExact),
+    ...inCategory.filter(
+      (item) =>
+        !isExact(item) && words.every((word) => haystack(item).includes(word)),
+    ),
+  ];
+}
+
 export function searchCatalog(
   items: PosProductLookup[],
   q: string,
   categoryId?: string,
 ): PosProductLookup[] {
-  const needle = q.trim().toLocaleLowerCase("tr-TR");
-  const code = q.trim().toLowerCase();
-  const inCategory = categoryId
-    ? items.filter((item) => item.category?.id === categoryId)
-    : items;
-  const exact = inCategory.filter(
-    (item) =>
-      code !== "" &&
-      (item.barcode?.toLowerCase() === code || item.sku.toLowerCase() === code),
+  return matchProducts(sortByName(items), q, categoryId).slice(
+    0,
+    categoryId ? 100 : 25,
   );
-  const named = inCategory
-    .filter(
-      (item) =>
-        !exact.includes(item) &&
-        item.name.toLocaleLowerCase("tr-TR").includes(needle),
-    )
-    .sort((a, b) => a.name.localeCompare(b.name, "tr"));
-  return [...exact, ...named].slice(0, categoryId ? 100 : 25);
 }
 
-const STORE = "catalog";
-
-function withStore<T>(
-  mode: IDBTransactionMode,
-  run: (store: IDBObjectStore) => IDBRequest<T>,
-): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const open = indexedDB.open("medikal-pos", 1);
-    open.onupgradeneeded = () => open.result.createObjectStore(STORE);
-    open.onerror = () => reject(open.error);
-    open.onsuccess = () => {
-      const db = open.result;
-      const tx = db.transaction(STORE, mode);
-      const request = run(tx.objectStore(STORE));
-      tx.oncomplete = () => {
-        db.close();
-        resolve(request.result);
-      };
-      tx.onabort = () => {
-        db.close();
-        reject(tx.error);
-      };
-    };
-  });
+export function sortByName(items: PosProductLookup[]): PosProductLookup[] {
+  return [...items].sort((a, b) => collator.compare(a.name, b.name));
 }
 
-// IndexedDB and not localStorage: a large catalog exceeds the 5 MB limit there.
-const readSnapshot = () =>
-  withStore<Snapshot | undefined>("readonly", (store) => store.get("products"));
-const writeSnapshot = (snapshot: Snapshot) =>
-  withStore("readwrite", (store) => store.put(snapshot, "products"));
+const readSnapshot = () => idbGet<Snapshot>("products");
+const writeSnapshot = (snapshot: Snapshot) => idbPut("products", snapshot);

@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { AccountTransactionType, AdminRoleCode, Prisma } from '@prisma/client';
+import { AccountTransactionType, Prisma } from '@prisma/client';
 import {
   PaginatedResponseDto,
   buildPaginatedResponse,
@@ -14,6 +14,7 @@ import { toMoneyString } from '../../common/utils/money.util';
 import { AuditService } from '../audit/audit.service';
 import { AuthenticatedUser } from '../auth/types/authenticated-user.type';
 import { PrismaService } from '../prisma/prisma.service';
+import { seesOnlyOwnSales } from './pos-access.util';
 import { PosService } from './pos.service';
 import {
   AdminPosCashierDto,
@@ -41,8 +42,9 @@ export class PosAdminService {
   }
 
   /** Distinct cashiers who have POS sales (for list filters). */
-  async listCashiers(): Promise<AdminPosCashierDto[]> {
+  async listCashiers(actor: AuthenticatedUser): Promise<AdminPosCashierDto[]> {
     const rows = await this.prisma.posSale.findMany({
+      where: seesOnlyOwnSales(actor) ? { userId: actor.id } : undefined,
       distinct: ['userId'],
       select: {
         user: {
@@ -204,7 +206,7 @@ export class PosAdminService {
     actor: AuthenticatedUser,
   ): Promise<AdminPosSaleDetailDto> {
     const sale = await this.posService.getSaleById(id);
-    if (this.shouldScopeToOwnSales(actor) && sale.userId !== actor.id) {
+    if (seesOnlyOwnSales(actor) && sale.userId !== actor.id) {
       throw new ForbiddenException('Bu POS satışına erişim yetkiniz yok');
     }
 
@@ -278,16 +280,6 @@ export class PosAdminService {
     };
   }
 
-  /**
-   * POS_CASHIER without register-manage permission may only see own sales.
-   * SUPER_ADMIN and users with `pos.register` see all.
-   */
-  shouldScopeToOwnSales(user: AuthenticatedUser): boolean {
-    if (user.roles.includes(AdminRoleCode.SUPER_ADMIN)) return false;
-    if (user.permissions.includes('pos.register')) return false;
-    return user.roles.includes(AdminRoleCode.POS_CASHIER);
-  }
-
   private buildSaleWhere(
     query: AdminPosSaleListQueryDto,
     actor: AuthenticatedUser,
@@ -313,7 +305,7 @@ export class PosAdminService {
 
     if (query.registerId) where.registerId = query.registerId;
 
-    if (this.shouldScopeToOwnSales(actor)) {
+    if (seesOnlyOwnSales(actor)) {
       where.userId = actor.id;
     } else if (query.userId) {
       where.userId = query.userId;

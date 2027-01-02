@@ -1,6 +1,7 @@
 import { create } from "zustand";
-import type { PosPaymentMethod, PosProductLookup } from "../types/api";
-import { estimateCartTotal, lineTotal, money } from "../utils/money";
+import type { CreatePosSaleRequest, PosProductLookup } from "../types/api";
+import type { Discount } from "../utils/cart";
+import { money } from "../utils/money";
 
 export interface CartLine {
   productId: string;
@@ -9,7 +10,9 @@ export interface CartLine {
   barcode: string | null;
   unitPrice: string;
   quantity: number;
-  lineDiscount: string;
+  vatRate: string;
+  imageUrl: string | null;
+  discount: Discount | null;
   availableStock: number;
 }
 
@@ -17,25 +20,28 @@ export interface SelectedCustomer {
   id: string;
   name: string;
   phone: string | null;
-  balance: string;
+  /** Null until the details are loaded. */
+  balance: string | null;
   creditLimit: string | null;
   allowCredit: boolean;
 }
 
-export interface PaymentDraft {
-  method: PosPaymentMethod;
-  amount: string;
+/** A sale that was sent, kept until the API says what became of it. */
+export interface SaleAttempt {
+  key: string;
+  body: CreatePosSaleRequest;
+  /** An earlier try with this key got no answer. */
+  uncertain: boolean;
 }
 
-interface PosState {
+export interface PosState {
   registerId: string | null;
   registerLabel: string | null;
   cart: CartLine[];
   selectedLineId: string | null;
   customer: SelectedCustomer | null;
-  cartDiscountAmount: string;
-  cartDiscountPercent: string;
-  payments: PaymentDraft[];
+  cartDiscount: Discount | null;
+  attempt: SaleAttempt | null;
   addProduct: (product: PosProductLookup) => void;
   /** Brings cart lines to current prices; true when one changed. */
   reprice: (products: PosProductLookup[]) => boolean;
@@ -46,12 +52,10 @@ interface PosState {
   selectLine: (productId: string | null) => void;
   setCustomer: (customer: SelectedCustomer | null) => void;
   setRegister: (id: string, label: string) => void;
-  setCartDiscountAmount: (amount: string) => void;
-  setCartDiscountPercent: (percent: string) => void;
-  setPayments: (payments: PaymentDraft[]) => void;
-  clearCart: () => void;
+  setLineDiscount: (productId: string, discount: Discount | null) => void;
+  setCartDiscount: (discount: Discount | null) => void;
+  setAttempt: (attempt: SaleAttempt | null) => void;
   resetSale: () => void;
-  estimatedTotal: () => string;
 }
 
 export const usePosStore = create<PosState>((set, get) => ({
@@ -60,9 +64,8 @@ export const usePosStore = create<PosState>((set, get) => ({
   cart: [],
   selectedLineId: null,
   customer: null,
-  cartDiscountAmount: "0",
-  cartDiscountPercent: "0",
-  payments: [],
+  cartDiscount: null,
+  attempt: null,
 
   addProduct: (product) => {
     if (!product.unitPrice) return;
@@ -72,7 +75,11 @@ export const usePosStore = create<PosState>((set, get) => ({
         return {
           cart: state.cart.map((c) =>
             c.productId === product.id
-              ? { ...c, quantity: c.quantity + 1 }
+              ? {
+                  ...c,
+                  quantity: c.quantity + 1,
+                  availableStock: product.availableStock,
+                }
               : c,
           ),
           selectedLineId: product.id,
@@ -88,7 +95,9 @@ export const usePosStore = create<PosState>((set, get) => ({
             barcode: product.barcode,
             unitPrice: product.unitPrice!,
             quantity: 1,
-            lineDiscount: "0",
+            vatRate: product.vatRate,
+            imageUrl: product.imageUrl ?? null,
+            discount: null,
             availableStock: product.availableStock,
           },
         ],
@@ -109,6 +118,7 @@ export const usePosStore = create<PosState>((set, get) => ({
       return {
         ...line,
         unitPrice: product.unitPrice,
+        vatRate: product.vatRate,
         availableStock: product.availableStock,
       };
     });
@@ -135,13 +145,11 @@ export const usePosStore = create<PosState>((set, get) => ({
 
   decrement: (productId) => {
     set((state) => ({
-      cart: state.cart
-        .map((c) =>
-          c.productId === productId
-            ? { ...c, quantity: Math.max(1, c.quantity - 1) }
-            : c,
-        )
-        .filter((c) => c.quantity > 0),
+      cart: state.cart.map((c) =>
+        c.productId === productId
+          ? { ...c, quantity: Math.max(1, c.quantity - 1) }
+          : c,
+      ),
     }));
   },
 
@@ -159,57 +167,23 @@ export const usePosStore = create<PosState>((set, get) => ({
 
   setRegister: (id, label) => set({ registerId: id, registerLabel: label }),
 
-  setCartDiscountAmount: (amount) => {
-    const cleaned = money(amount || 0).toFixed(2);
-    set({ cartDiscountAmount: cleaned, cartDiscountPercent: "0" });
-  },
+  setLineDiscount: (productId, discount) =>
+    set((state) => ({
+      cart: state.cart.map((c) =>
+        c.productId === productId ? { ...c, discount } : c,
+      ),
+    })),
 
-  setCartDiscountPercent: (percent) => {
-    set({ cartDiscountPercent: String(percent || 0), cartDiscountAmount: "0" });
-  },
+  setCartDiscount: (cartDiscount) => set({ cartDiscount }),
 
-  setPayments: (payments) => set({ payments }),
-
-  clearCart: () =>
-    set({
-      cart: [],
-      selectedLineId: null,
-      cartDiscountAmount: "0",
-      cartDiscountPercent: "0",
-      payments: [],
-    }),
+  setAttempt: (attempt) => set({ attempt }),
 
   resetSale: () =>
     set({
       cart: [],
       selectedLineId: null,
       customer: null,
-      cartDiscountAmount: "0",
-      cartDiscountPercent: "0",
-      payments: [],
+      cartDiscount: null,
+      attempt: null,
     }),
-
-  estimatedTotal: () => {
-    const state = get();
-    let discount = state.cartDiscountAmount;
-    if (money(state.cartDiscountPercent).greaterThan(0)) {
-      const gross = state.cart.reduce(
-        (acc, line) =>
-          acc.add(money(lineTotal(line.unitPrice, line.quantity))),
-        money(0),
-      );
-      discount = gross
-        .mul(state.cartDiscountPercent)
-        .div(100)
-        .toFixed(2);
-    }
-    return estimateCartTotal(
-      state.cart.map((c) => ({
-        unitPrice: c.unitPrice,
-        quantity: c.quantity,
-        lineDiscount: c.lineDiscount,
-      })),
-      discount,
-    );
-  },
 }));

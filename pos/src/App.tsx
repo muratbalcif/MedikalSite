@@ -3,9 +3,10 @@ import { canUsePos, fetchMe, logout as apiLogout } from "./api/auth";
 import { ApiError, authStorage, friendlyErrorMessage } from "./api/client";
 import type { AuthUser } from "./types/api";
 import { LoginPage } from "./features/auth/LoginPage";
-import { RegisterSelectPage } from "./features/pos/RegisterSelectPage";
+import { forgetRegister, RegisterSelectPage } from "./features/pos/RegisterSelectPage";
 import { LabelsPage } from "./features/labels/LabelsPage";
 import { PosPage } from "./features/pos/PosPage";
+import { closeCart } from "./store/cart-session";
 import { usePosStore } from "./store/pos-store";
 
 type Screen = "loading" | "login" | "register" | "pos" | "labels" | "forbidden";
@@ -55,10 +56,10 @@ export function App() {
   }, []);
 
   async function handleLogout() {
+    closeCart();
     await apiLogout();
     setUser(null);
     setBootError(null);
-    usePosStore.getState().resetSale();
     usePosStore.setState({ registerId: null, registerLabel: null });
     setScreen("login");
   }
@@ -126,6 +127,11 @@ export function App() {
     <PosPage
       user={user!}
       onLogout={() => void handleLogout()}
+      onChangeRegister={() => {
+        forgetRegister(user!.id);
+        usePosStore.setState({ registerId: null, registerLabel: null });
+        setScreen("register");
+      }}
       onOpenLabels={() => setScreen("labels")}
     />
   );

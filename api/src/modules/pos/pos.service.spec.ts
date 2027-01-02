@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
@@ -262,7 +263,7 @@ describe('PosService (Phase 1)', () => {
     expect(audit.log).toHaveBeenCalled();
   });
 
-  it('returns existing sale on idempotency key hit', async () => {
+  const existingSale = () => {
     const existing = {
       id: 'sale-1',
       saleNumber: 'POS-20260923-000001',
@@ -279,18 +280,126 @@ describe('PosService (Phase 1)', () => {
       idempotencyKey: 'key-1',
       completedAt: new Date(),
       createdAt: new Date(),
-      items: [],
-      payments: [],
+      items: [
+        {
+          id: 'item-1',
+          productId: 'p1',
+          productName: 'Ürün',
+          sku: 'SKU1',
+          barcode: null,
+          quantity: 2,
+          unitPrice: money('100.00'),
+          discountAmount: money('0.00'),
+          taxRate: money('20.00'),
+          taxAmount: money('33.33'),
+          lineSubtotal: money('166.67'),
+          lineTotal: money('200.00'),
+        },
+      ],
+      payments: [
+        {
+          id: 'pay-1',
+          method: PosPaymentMethod.CASH,
+          amount: money('200.00'),
+          status: 'COMPLETED',
+          referenceNumber: null,
+          createdAt: new Date(),
+        },
+      ],
       returns: [],
       customer: null,
       user: null,
       register: null,
     };
-    prisma.posSale.findUnique.mockResolvedValue(existing);
+    return existing;
+  };
 
+  it('returns existing sale on idempotency key hit', async () => {
+    prisma.posSale.findUnique.mockResolvedValue(existingSale());
     const result = await service.createSale(baseDto, actor, 'key-1');
     expect(result.id).toBe('sale-1');
     expect(prisma.$transaction).not.toHaveBeenCalled();
+    // The same product on two lines is the same sale.
+    const split = [
+      { productId: 'p1', quantity: 1 },
+      { productId: 'p1', quantity: 1 },
+    ];
+    await expect(
+      service.createSale({ ...baseDto, items: split }, actor, 'key-1'),
+    ).resolves.toMatchObject({ id: 'sale-1' });
+  });
+
+  it.each([
+    ['quantity', { items: [{ productId: 'p1', quantity: 3 }] }],
+    ['product', { items: [{ productId: 'p2', quantity: 2 }] }],
+    [
+      'line discount',
+      { items: [{ productId: 'p1', quantity: 2, discountAmount: 1 }] },
+    ],
+    ['cart discount', { cartDiscountPercent: 5 }],
+    ['payment', { payments: [{ method: PosPaymentMethod.CARD, amount: 200 }] }],
+    ['customer', { customerId: 'c1' }],
+    ['register', { registerId: 'reg-2' }],
+  ])('rejects a reused key with another %s', async (_name, change) => {
+    prisma.posSale.findUnique.mockResolvedValue(existingSale());
+    await expect(
+      service.createSale({ ...baseDto, ...change }, actor, 'key-1'),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("rejects another cashier's key", async () => {
+    prisma.posSale.findUnique.mockResolvedValue(existingSale());
+    const other = { ...actor, id: 'cashier-2' };
+    await expect(
+      service.createSale(baseDto, other, 'key-1'),
+    ).rejects.toBeInstanceOf(ConflictException);
+    await expect(service.getSaleByKey('key-1', other)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    await expect(service.getSaleByKey('key-1', actor)).resolves.toMatchObject({
+      id: 'sale-1',
+    });
+  });
+
+  it('a request that loses the race answers with the winning sale', async () => {
+    prisma.product.findMany.mockResolvedValue([
+      { id: 'p1', name: 'Ürün', sku: 'SKU1', barcode: null, vatRate: 20 },
+    ]);
+    prices.resolvePrice.mockResolvedValue({ amount: '100.00' });
+    prisma.posSale.findUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue(existingSale());
+    prisma.$transaction.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('unique', {
+        code: 'P2002',
+        clientVersion: 'x',
+      }),
+    );
+    await expect(
+      service.createSale(baseDto, actor, 'key-1'),
+    ).resolves.toMatchObject({ id: 'sale-1' });
+  });
+
+  it('shows a cashier only own sales; a manager and SUPER_ADMIN all', async () => {
+    prisma.posSale.findUnique.mockResolvedValue({
+      ...existingSale(),
+      userId: 'cashier-2',
+    });
+    const manager = {
+      ...actor,
+      permissions: [...actor.permissions, 'pos.register'],
+    };
+    const admin = { ...actor, roles: ['SUPER_ADMIN'], permissions: [] };
+    for (const read of [
+      (user: typeof actor) => service.getOwnSaleById('sale-1', user),
+      (user: typeof actor) => service.getSaleByNumber('pos-1', user),
+    ]) {
+      await expect(read(actor)).rejects.toBeInstanceOf(NotFoundException);
+      await expect(read({ ...actor, id: 'cashier-2' })).resolves.toBeTruthy();
+      await expect(read(manager)).resolves.toBeTruthy();
+      await expect(read(admin)).resolves.toBeTruthy();
+    }
   });
 
   it('rejects missing customer', async () => {
