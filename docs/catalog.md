@@ -5,6 +5,7 @@ Production catalog architecture for FurkanSoğutma (API + Admin).
 ## Product architecture
 
 - `Product`: SKU (unique), barcode, name, slug (unique), description, VAT, brand, category, `active`, SEO (`metaTitle`, `metaDescription`)
+- New product form fills in the next `ST00001` style code (`GET /admin/products/next-sku`, highest existing + 1); it can be changed then or later. Two people can get the same suggestion; the second save is refused and gets a new number
 - Soft delete only (`active=false`) — order history snapshots are never hard-deleted
 - Public catalog returns only products that pass `webVisible()` (see Web publishing)
 - Admin list supports server-side pagination, search (name/SKU/barcode/brand/category), filter, sort
